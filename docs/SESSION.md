@@ -44,4 +44,12 @@ Triangle meshes (no quad retopology). Blob bodies are uniform-resolution then QE
 - Painting by predicate: `select OBJ where="..." name=sel smooth=N` then `mat assign MAT OBJ sel=@ smooth=N` (`smooth` = majority-vote clean-up of region borders). Use planar `where=` cuts (not skin regions) for garment edges: skin-region borders are noisy.
 - `clothe ... border=10` Taubin-smooths the cut edge of a garment; pinch points of the selection are repaired automatically (no non-manifold shells).
 - `torus major= minor=` (keys ignore case, so `R=`/`r=` collide).
-- Example: `examples/pilot.asc` (original anime pilot: layered bodysuit, boots, SDF hair, T-pose, no rig) and `examples/pilot_render.asc` (multi-angle toon JPEGs + GLB).
+- Example: `examples/gothic_lolita.asc` (original anime girl: bob cut, amber eyes, red/black gothic lolita minidress, thigh-high boots; static, plain colours/gradients) and `examples/gothic_lolita_render.asc` (one hero JPEG).
+
+## Garments, strokes, anime shading (0.6.0)
+- `gen human style=anime sex=f height=1.60 armangle=58 ...`: anime body/face (smooth tapered limbs, V-line jaw, tiny nose/mouth, big eyes seated flush). `armangle=` = arm angle below horizontal in degrees (24 = A-pose-ish, 58 = relaxed).
+- `cut [obj] where="expr" [keep=both|pos|neg mat=POS negmat=NEG]`: NUMERIC expression (vars x y z nx ny nz), triangles are split exactly along expr=0. Cut BEFORE `select where=` / `clothe`, and garment borders become straight, clean lines. Stripes: `0.002-abs((y+x*1.1)%0.034-0.017)`. Combine fields with `min`/`max` (min = AND, max = OR). Near-curve vertices are snapped off the curve by ~2% of an edge so no sliver triangles are made.
+- `skirt name= y0= y1= top=rx,rz hem=rx,rz [at=cx,cz curve= folds= amp= foldpow= scallops= scamp= fit=OBJ fitslots=a,b pad= seg= rings= thick= mat=]`: cloth ring from waist y0 to hem y1, pushed outside the body hull of `fit`. Ruffles: a second short skirt whose top radii equal the parent's radius at that height and the SAME `folds`/`amp` with `foldpow=0` (otherwise it zig-zags through the parent); use `seg >= 10 * folds`.
+- `stroke name= on=OBJ[,OBJ] pts="x,y x,y ..." r=a,b,c [lift= sym=x mat= side=front|back]`: tube laid on the surface seen from the front (heights come from the surface): brows, lashes (`on=body,body_eyes`), mouth, lacing.
+- `mat NAME soft=0..1`: toon normals diffused over the mesh (skin: 1, hair 0.75, boots 0.6): clean painted shadow shapes; creases are not inked on soft>0.5 materials.
+- Eyes (`gen human`): slots eye_white, iris, pupil, iris_rim, eye_hi; CGi anime/chibi use 36x48 spheres, realtime keeps 12x12. `view hero` = low-elevation 3/4 camera. Render memory: `size=1200 ss=3` fits a 4 GB machine; 1400 does not.

@@ -17,7 +17,11 @@ def iso_split(mesh, f, eps=1e-9):
     P = mesh.positions.astype(np.float64)
     F = mesh.faces
     f = np.asarray(f, np.float64).copy()
-    f[np.abs(f) < eps] = eps
+    e = np.concatenate((F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]))
+    df = np.abs(f[e[:, 0]] - f[e[:, 1]])
+    df = df[df > 0]
+    snap = max(eps, 0.02 * float(np.median(df))) if len(df) else eps      # vertices this close to the curve stay on their side: no sliver triangles
+    f = np.where(np.abs(f) < snap, np.where(f < 0, -snap, snap), f)
     pos = f > 0
     npos = pos[F].sum(axis=1)
     mats = mesh.material_ids if mesh.material_ids is not None else np.zeros(len(F), np.int32)

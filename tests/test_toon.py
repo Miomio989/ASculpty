@@ -104,14 +104,35 @@ def test_export_ignores_toon_only_material_keys(session):
     assert (session.dir / "out.glb").stat().st_size > 200
 
 
-def test_pilot_example_builds_clean(session, capsys):
+def test_gothic_lolita_example_builds_clean(session, capsys):
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "examples" / "pilot.asc"
-    assert session("new mode=cgi tris=400000")[0] == 0
+    script = Path(__file__).resolve().parent.parent / "examples" / "gothic_lolita.asc"
+    assert session("new mode=cgi tris=500000")[0] == 0
     assert cli.main(["session", "run", str(script)]) == 0, capsys.readouterr().out[-600:]
     capsys.readouterr()
     code, out = session("check")
     assert "[FAIL]" not in out, out
-    info = session("info hair")[1]
-    assert "shells=1" in info                                        # the hair is one continuous watertight blob
-    assert session("info")[1].count("skin=yes") == 0                 # T-pose, static: no skin weights on any object
+    assert "shells=1" in session("info hair")[1]                      # the bob is one continuous watertight blob
+    assert session("info")[1].count("skin=yes") == 0                  # static: no skin weights on any object
+
+
+def test_cut_skirt_stroke_commands(session):
+    assert session("new mode=cgi")[0] == 0
+    code, out = session("plane name=p size=1 seg=10 ; cut p where=\"x-0.013\" keep=pos mat=a ; "
+                        "sphere name=s r=0.5 seg=24 ; stroke name=st on=s pts=\"-0.2,0 0.2,0\" r=0.01 mat=ink ; "
+                        "skirt name=sk y0=1 y1=0.5 top=0.1,0.1 hem=0.3,0.3 mat=cloth ; mat ink soft=0.7")
+    assert code == 0, out
+    assert "cut p:" in out and "stroke st:" in out and "skirt sk:" in out
+    assert session("cut s where=\"y-10\"")[0] == 1                    # a cut that misses the object is an error, not a silent no-op
+
+
+def test_soft_normals_blend_toward_smooth():
+    import numpy as np
+
+    from asculpty import render
+    P = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0.8]], float)
+    F = np.array([[0, 1, 2], [1, 3, 2]])
+    vn = render._vertex_normals(P, F)
+    ns = render._soft_normals(P, F, vn, iters=20)
+    assert np.allclose(np.linalg.norm(ns, axis=1), 1.0, atol=1e-5)
+    assert np.linalg.norm(ns[0] - ns[3]) < np.linalg.norm(vn[0] - vn[3]) + 1e-6   # diffusion never sharpens

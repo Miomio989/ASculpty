@@ -75,11 +75,16 @@ def cmd_blob(ctx, a):
 
 
 # ---------------------------------------------------------------- character generator
+def _eye_res(ctx, style):
+    """Eyeball tessellation: fine discs for CGi anime/chibi, the legacy 12x12 everywhere else (realtime budgets are tight)."""
+    return (36, 48) if ctx.scene.mode == "cgi" and style != "real" else (12, 12)
+
+
 def _eyes(ctx, name, eyes, style, skinned):
     """Two eyeballs (separate mesh). Slots: white, iris, pupil, iris_rim (limbal ring), eye_hi (two painted highlights). Anime eyes get a
     wider iris and finer tessellation so the iris is a clean disc, not an octagon."""
     cx, cy, cz, r = eyes["center"][0], eyes["center"][1], eyes["center"][2], eyes["radius"]
-    rings, seg = (36, 48) if style != "real" else (12, 16)
+    rings, seg = _eye_res(ctx, style)
     prof = [[r * np.cos(np.pi * k / rings), max(r * np.sin(np.pi * k / rings), r * 1e-3)] for k in range(rings + 1)]
     prof = sorted(prof, key=lambda p: p[0])
     base = lathe(prof, seg, "eyes", True)
@@ -150,7 +155,7 @@ def cmd_gen(ctx, a):
     polish = a.int("polish", 3)                      # shrink-free Taubin passes remove marching-cubes voxel stair-stepping before decimation
     if polish > 0:
         mesh = tools.smooth(mesh, iters=polish)
-    eyes_tris = 2 * 36 * 48 * 2 if do_eyes else 0
+    eyes_tris = 4 * _eye_res(ctx, style)[0] * _eye_res(ctx, style)[1] if do_eyes else 0
     detail = a.num("facedetail", 0.30)              # share of the triangle budget kept for the head and hands (the readable parts)
     if tris and len(mesh.faces) > tris - eyes_tris:
         target = max(500, int((tris - eyes_tris) * 0.97))

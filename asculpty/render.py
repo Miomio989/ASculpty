@@ -12,7 +12,7 @@ from . import toon
 
 # camera azimuth/elevation; the repo convention is -Z forward, so the "front" camera sits at -Z looking toward +Z
 VIEWS = {"front": (180, 0), "back": (0, 0), "left": (-90, 0), "right": (90, 0), "top": (0, 90), "bottom": (0, -90),
-         "3q": (215, 14), "3qb": (35, 14), "3ql": (145, 14)}
+         "3q": (215, 14), "hero": (204, 5), "3qb": (35, 14), "3ql": (145, 14)}
 SHEET = ("front", "3q", "left", "back")
 MODES = ("clay", "normal", "mat", "wire", "weights", "uv", "flat", "toon")
 PALETTE = np.array([[0.89, 0.35, 0.33], [0.35, 0.62, 0.89], [0.45, 0.78, 0.40], [0.93, 0.72, 0.25], [0.66, 0.45, 0.85], [0.30, 0.78, 0.76],
