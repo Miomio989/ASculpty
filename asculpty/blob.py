@@ -103,6 +103,14 @@ def bounds_of(nodes, pad):
     return lo - pad, hi + pad
 
 
+def fit_cell(nodes, cell, max_samples=320):
+    """Smallest cell >= `cell` for which `build` stays within the sampling-grid limit (padding and blend margin included)."""
+    nodes = expand(nodes)
+    kmax = max([n.get("k", 0) for n in nodes] + [0])
+    lo, hi = bounds_of(nodes, 0.0)
+    return max(float(cell), float((hi - lo).max() + 2 * kmax) / (max_samples - 12))
+
+
 def build(nodes, cell=0.015, name="blob"):
     """Evaluate nodes on a grid with ~`cell` metre spacing and extract the surface. Returns (mesh, slot_names)."""
     nodes = expand(nodes)

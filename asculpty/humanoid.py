@@ -170,14 +170,15 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     add("sphere", "thigh_l", 0.020 * hs, c=kn.tolist(), r=rt * 0.66, sym=True)
     cc = kn + (an - kn) * 0.27 + np.array([0, 0, -0.024])
     add("ell", "shin_l", 0.040 * hs, c=cc.tolist(), r=P(rt * 0.62, shin_len * 0.24, rt * 0.66), sym=True)                                         # calf
-    add("capsule", "shin_l", 0.025 * hs, a=kn.tolist(), b=an.tolist(), ra=rt * 0.62, rb=rt * 0.46, sym=True)
     fs = sw * st["foot"]
     fl = L ** 0.3
-    add("sphere", "shin_l", 0.015 * hs, c=(an + np.array([rt * 0.40, 0.0, 0.0])).tolist(), r=rt * 0.27, sym=True)                                 # lateral malleolus
-    add("sphere", "shin_l", 0.015 * hs, c=(an + np.array([-rt * 0.40, 0.012, 0.0])).tolist(), r=rt * 0.25, sym=True)                              # medial malleolus
+    ank_r = min(rt * 0.46, 0.040 * fs * fl)           # chunky (chibi) legs must not end in a ball wider than the foot
+    add("capsule", "shin_l", 0.025 * hs, a=kn.tolist(), b=an.tolist(), ra=rt * 0.62, rb=ank_r, sym=True)
+    add("sphere", "shin_l", 0.015 * hs, c=(an + np.array([ank_r * 0.85, 0.0, 0.0])).tolist(), r=ank_r * 0.58, sym=True)                                 # lateral malleolus
+    add("sphere", "shin_l", 0.015 * hs, c=(an + np.array([-ank_r * 0.85, 0.012, 0.0])).tolist(), r=ank_r * 0.54, sym=True)                              # medial malleolus
     heel = np.array([an[0], 0.042, an[2] - 0.035 * fs])
     toe = np.array([an[0] * 1.08, 0.030, an[2] + 0.19 * fs])
-    add("sphere", "foot_l", 0.020 * hs, c=an.tolist(), r=rt * 0.46, sym=True)
+    add("sphere", "foot_l", 0.020 * hs, c=an.tolist(), r=ank_r, sym=True)
     add("ell", "foot_l", 0.020 * hs, c=P(an[0], 0.040, an[2] - 0.028 * fs), r=P(0.034 * fs * fl, 0.040, 0.044 * fs), sym=True)                     # heel
     add("capsule", "foot_l", 0.030 * hs, a=P(an[0], 0.062, an[2] + 0.010 * fs), b=P(an[0] * 1.04, 0.030, an[2] + 0.115 * fs), ra=0.036 * fs * fl, rb=0.032 * fs * fl, sym=True)   # instep
     add("ell", "foot_l", 0.020 * hs, c=P(an[0] * 1.05, 0.026, an[2] + 0.125 * fs), r=P(0.047 * fs * fl, 0.026, 0.042 * fs), sym=True)           # ball of the foot

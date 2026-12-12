@@ -119,12 +119,15 @@ def cmd_gen(ctx, a):
     height = a.num("height", {"real": 1.75, "anime": 1.65, "chibi": 1.0}[style])
     name, sex, build = a.str("name", "hero"), a.enum("sex", ("n", "f", "m"), "n"), a.num("build", 0.5)
     fingers, pose = a.bool("fingers", cgi), a.enum("pose", ("apose", "tpose"), "apose")
+    cell_arg = a.has("cell")
     cell = a.num("cell", height / (285 if fingers else 300 if cgi else 210))
     tris = a.int("tris", s.budget["triangles"] if not cgi else 0)
     do_skin, do_eyes, replace = a.bool("skin", True), a.bool("eyes", True), a.bool("replace", False)
     skin_col = parse_color(a.str("skincolor", "#e0ac8c"))
     ctx.uniq(name, replace)
     ch = character.face_minus_z(character.human(height, style, sex, build, fingers, pose))
+    if not cell_arg:                                 # default resolution adapts to the character's size instead of tripping the grid limit
+        cell = blobmod.fit_cell(ch["nodes"], cell)
     mesh, slots, _ = blobmod.build(ch["nodes"], cell, name)
     raw = len(mesh.faces)
     eyes_tris = 2 * 12 * 12 * 2 if do_eyes else 0

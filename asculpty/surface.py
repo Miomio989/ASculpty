@@ -88,7 +88,10 @@ class Field:
         if np.any(self.values[[0, -1]] < 0) or np.any(self.values[:, [0, -1]] < 0) or np.any(self.values[:, :, [0, -1]] < 0):
             raise SculptError("CLIPPED_SURFACE", "Geometry touches its sampling bounds", "Increase field bounds; cropped surfaces are never exported as closed meshes")
         # Negative inside, positive outside. Ascent gives outward normals for this convention.
-        vertices, faces, _, _ = marching_cubes(self.values, 0, spacing=tuple(self.spacing),
+        # An isosurface passing (almost) exactly through a sample yields sub-tolerance triangles; keep samples >= 2% of a cell off zero
+        eps = 0.02 * float(np.min(self.spacing))
+        field = np.where(np.abs(self.values) < eps, np.where(self.values < 0, -eps, eps), self.values).astype(np.float32)
+        vertices, faces, _, _ = marching_cubes(field, 0, spacing=tuple(self.spacing),
                                               gradient_direction="ascent", allow_degenerate=False)
         mesh = Mesh(vertices + self.low, faces, name=name).clean()
         volume = float(np.einsum("ij,ij->i", mesh.positions[mesh.faces[:, 0]].astype(np.float64),

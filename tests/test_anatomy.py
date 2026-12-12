@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from asculpty import cli, humanoid, tools
+from asculpty import blob, cli, humanoid, tools
 from asculpty.project import Project
 from asculpty.validation import audit
 
@@ -104,3 +104,14 @@ def test_view_focus_fills_the_frame_and_rejects_bad_targets(session, tmp_path):
     assert session(f"view front focus=0,0.5,0 fr=0.3 size=120 out={tmp_path / 'p.png'}")[0] == 0
     code, out = session("view front focus=hed")
     assert code == 1 and "did you mean head" in out
+
+
+def test_default_cell_adapts_so_wide_poses_and_fingers_never_exceed_the_grid_limit():
+    for style, sex, pose in (("real", "m", "apose"), ("real", "f", "tpose"), ("anime", "f", "tpose"), ("chibi", "n", "apose")):
+        ch = humanoid.face_minus_z(humanoid.human({"real": 1.75, "anime": 1.65, "chibi": 1.0}[style], style, sex, 0.9, True, pose))
+        wish = {"real": 1.75, "anime": 1.65, "chibi": 1.0}[style] / 285          # the cgi+fingers default that used to raise TOO_FINE
+        cell = blob.fit_cell(ch["nodes"], wish)
+        assert cell >= wish
+        kmax = max(n.get("k", 0) for n in blob.expand(ch["nodes"]))
+        lo, hi = blob.bounds_of(ch["nodes"], kmax + 4 * cell)
+        assert int(np.ceil((hi - lo).max() / cell)) <= 320
