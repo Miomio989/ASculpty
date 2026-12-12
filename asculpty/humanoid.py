@@ -1,6 +1,6 @@
 """Procedural humanoid generator: anatomical table -> SDF blob nodes + skeleton + region->bone map.
 
-Coordinates: metres, Y up, the character faces +Z (glTF front) and its LEFT side is +X. Limbs, torso and head are
+Built facing +Z with its left at +X; `face_minus_z` then rotates it to the repo convention (faces -Z, left side is -X). Limbs, torso and head are
 smooth-blended into ONE surface by `blob.build` (no detached limbs); eyeballs are separate meshes, as in games.
 The table below is a 1.75 m reference adult (metres). Styles rescale it with deliberate artistic exaggeration.
 """
@@ -19,6 +19,23 @@ FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 def _unit(v):
     v = np.asarray(v, float)
     return v / np.linalg.norm(v)
+
+
+def face_minus_z(ch):
+    """Rotate a generated character 180 deg about Y: it then faces -Z (the repo convention) and its left side is -X."""
+    D = np.diag([-1.0, 1.0, -1.0])
+    nodes = []
+    for n in ch["nodes"]:
+        n = dict(n)
+        for k in ("c", "a", "b"):
+            if k in n:
+                n[k] = (D @ np.asarray(n[k], float)).tolist()
+        if n.get("ax") is not None:
+            n["ax"] = (np.asarray(n["ax"], float) @ D).tolist()
+        nodes.append(n)
+    ch = dict(ch, nodes=nodes, positions=(np.asarray(ch["positions"]) @ D).tolist())
+    ch["eyes"] = dict(ch["eyes"], center=(D @ np.asarray(ch["eyes"]["center"], float)).tolist())
+    return ch
 
 
 def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apose"):

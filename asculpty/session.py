@@ -46,7 +46,7 @@ def create_project(directory, a):
     a.check_unused()
     Project.create(directory, s, force)
     return Project.open(directory), (f"new project '{s.name}' mode={mode} budget={s.budget['triangles']} tris, textures<={s.budget['texture_size']}px "
-                                      "(metres, Y up, character faces +Z, its left is +X)")
+                                      "(metres, Y up, -Z forward: characters face -Z, their left side is -X)")
 
 
 def run_commands(project, cmds, keep_going=False, atomic=False):

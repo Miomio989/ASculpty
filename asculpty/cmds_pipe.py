@@ -78,9 +78,10 @@ def _eyes(ctx, name, eyes, style, skinned):
     prof = [[r * np.cos(np.pi * k / rings), max(r * np.sin(np.pi * k / rings), r * 1e-3)] for k in range(rings + 1)]
     prof = sorted(prof, key=lambda p: p[0])
     base = lathe(prof, 12, "eyes", True)
-    Pm = base.positions.astype(np.float64) @ rotation_matrix([90, 0, 0]).T          # pole -> +Z (looks forward)
     F = base.faces
-    cosang = Pm[F].mean(axis=1)[:, 2] / np.maximum(np.linalg.norm(Pm[F].mean(axis=1), axis=1), 1e-9)
+    ctr = base.positions[F].astype(np.float64).mean(axis=1)
+    cosang = ctr[:, 1] / np.maximum(np.linalg.norm(ctr, axis=1), 1e-9)               # angle from the lathe pole (+Y)
+    Pm = base.positions.astype(np.float64) @ rotation_matrix([-90, 0, 0]).T         # pole -> -Z (looks forward)
     slot = np.where(cosang > np.cos(np.radians(16)), 2, np.where(cosang > np.cos(np.radians(40 if style != "real" else 31)), 1, 0))
     parts = []
     for sg in (1, -1):
@@ -108,7 +109,7 @@ def cmd_gen(ctx, a):
     do_skin, do_eyes, replace = a.bool("skin", True), a.bool("eyes", True), a.bool("replace", False)
     skin_col = parse_color(a.str("skincolor", "#e0ac8c"))
     ctx.uniq(name, replace)
-    ch = character.human(height, style, sex, build, fingers, pose)
+    ch = character.face_minus_z(character.human(height, style, sex, build, fingers, pose))
     mesh, slots, _ = blobmod.build(ch["nodes"], cell, name)
     raw = len(mesh.faces)
     eyes_tris = 2 * 12 * 12 * 2 if do_eyes else 0

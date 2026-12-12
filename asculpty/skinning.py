@@ -1,8 +1,8 @@
 """Rigging: topology-aware auto-skinning, forward-kinematic posing with linear blend skinning, pose presets.
 
 Skeleton joints are rest-pose positions (core `Skeleton`). Pose rotations are Euler degrees (X then Y then Z) applied about
-the joint, expressed in the REST-pose world axes: +X = character's left, +Y up, +Z forward. Example: bending the left elbow
-so the forearm moves forward = `rot forearm.L -90,0,0`-style rotations about the X axis.
+the joint, expressed in the REST-pose world axes: -X = character's left, +Y up, -Z forward (repo convention).
+Example: `pose forearm.L rot=110,0,0` bends the left elbow so the forearm swings forward.
 """
 import numpy as np
 from scipy.sparse import csr_matrix, diags
@@ -130,3 +130,12 @@ POSES = {
     "twist": {"spine": [0, 35, 0], "chest": [0, 25, 0], "neck": [0, 20, 0], "head": [0, 25, 0], "hips": [0, -15, 0]},
     "bow": {"spine": [35, 0, 0], "chest": [25, 0, 0], "neck": [-15, 0, 0]},
 }
+
+
+def _flip(pose):
+    """Presets were authored facing +Z; conjugating by a 180 degree Y turn negates the X and Z rotation components."""
+    f = lambda v: [-v[0], v[1], -v[2]]
+    return {b: (f(v) if isinstance(v, list) else {"rot": f(v["rot"]), "loc": f(v["loc"])}) for b, v in pose.items()}
+
+
+POSES = {k: _flip(v) for k, v in POSES.items()}

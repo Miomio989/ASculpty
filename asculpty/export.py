@@ -107,8 +107,8 @@ class GLTF:
             uv = (mesh.uv[ids == material] if mesh.uv is not None
                   else np.zeros((len(faces), 3, 2), np.float32))
             keys = np.concatenate((faces.reshape(-1, 1), uv.reshape(-1, 2)), axis=1)
-            _, first, inverse = np.unique(np.round(keys.astype(np.float64), 6), axis=0,
-                                          return_index=True, return_inverse=True)
+            unique_keys, first, inverse = np.unique(np.round(keys.astype(np.float64), 6), axis=0,
+                                                    return_index=True, return_inverse=True)
             original = faces.ravel()[first]
             normals = np.zeros((len(first), 3), np.float64)
             corner_indices = inverse.reshape(-1, 3)
@@ -117,7 +117,7 @@ class GLTF:
             attributes = {"POSITION": self.accessor(mesh.positions[original], "VEC3", 34962, True),
                           "NORMAL": self.accessor(unit_rows(normals).astype(np.float32), "VEC3", 34962)}
             if mesh.uv is not None:
-                attributes["TEXCOORD_0"] = self.accessor(np.clip(keys[:, 1:3], 0, 1).astype(np.float32),
+                attributes["TEXCOORD_0"] = self.accessor(np.clip(unique_keys[:, 1:3], 0, 1).astype(np.float32),
                                                           "VEC2", 34962)
             if skeleton_index is not None and mesh.joints is not None:
                 joint_type = np.uint8 if mesh.joints.max() < 256 else np.uint16
@@ -159,7 +159,7 @@ class GLTF:
 
 
 def obj_bytes(parts: list[Mesh], materials: list[Material]) -> tuple[bytes, bytes]:
-    obj = ["# ASculpty 0.3.0 | meters | Y up | +Z forward", "mtllib model.mtl"]
+    obj = ["# ASculpty 0.3.0 | meters | Y up | -Z forward", "mtllib model.mtl"]
     mtl = ["# ASculpty metallic/roughness material library"]
     names = []
     for i, material in enumerate(materials):
@@ -210,7 +210,7 @@ def export(parts: list[Mesh], materials: list[Material], path: Path, skeleton: S
         atomic_bytes(path, obj)
         return [path, mtl_path]
     builder = GLTF()
-    builder.document["asset"]["extras"] = {"mode": mode, "units": "meters", "up": "+Y", "forward": "+Z"}
+    builder.document["asset"]["extras"] = {"mode": mode, "units": "meters", "up": "+Y", "forward": "-Z"}
     material_ids, textures = [], []
     for material in materials:
         texture = texture_bytes(material, texture_root or path.parent, texture_limit)

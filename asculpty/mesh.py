@@ -138,9 +138,9 @@ class Mesh:
         u = (np.arctan2(p[:, 2], p[:, 0]) / (2 * np.pi)) % 1
         v = (p[:, 1] - low[1]) / max(float(high[1] - low[1]), 1e-8)
         uv = np.stack((u, v), axis=1)[self.faces]
-        seam = uv[:, :, 0].max(axis=1) - uv[:, :, 0].min(axis=1) > 0.5
-        uv[seam, :, 0] += (uv[seam, :, 0] < 0.5).astype(np.float32)
-        return self.replace(uv=uv.astype(np.float32))
+        # Placeholder cylindrical UVs stay in the unit tile. A production atlas must
+        # split seam-crossing faces deliberately; this is not a packed lightmap UV set.
+        return self.replace(uv=np.clip(uv, 0, 1).astype(np.float32))
 
     def merged(self, other: "Mesh") -> "Mesh":
         if (self.joints is None) != (other.joints is None):

@@ -8,26 +8,28 @@ from .mesh import Mesh, Skeleton
 from .validation import audit
 
 
-def simplify(mesh: Mesh, target: int, budget=None, skeleton: Skeleton | None = None) -> Mesh:
+def simplify(mesh: Mesh, target: int, budget=None, skeleton: Skeleton | None = None,
+             preserve_border=False, allow_open=False) -> Mesh:
     if type(target) is not int or target < 4:
         raise ValueError("Simplification target must be an integer of at least four triangles")
     if len(mesh.faces) <= target:
         return mesh
     source = mesh.clean()
     points, faces = fast_simplification.simplify(source.positions.astype(np.float64),
-                                                source.faces.astype(np.int64), target_count=target, agg=6)
+                                                source.faces.astype(np.int64), target_count=target, agg=6,
+                                                preserve_border=preserve_border)
     result = Mesh(points, faces, name=mesh.name).clean()
-    report = audit(result)
+    report = audit(result, allow_open=allow_open)
     if not report["ok"]:
         raise SculptError("SIMPLIFICATION_FAILED", "Edge collapse changed surface validity",
                           "Increase the triangle budget or simplify the source; unsafe output was not exported")
     centers = source.positions[source.faces].mean(axis=1)
-    tree = cKDTree(centers)
-    _, nearest = tree.query(result.positions, workers=-1)
+    _, nearest = cKDTree(centers).query(result.positions, workers=-1)
     triangles = source.positions[source.faces[nearest]]
     changes = {}
-    if source.material_ids is not None:        # per FACE: nearest source face to each result face centre
-        _, face_nearest = tree.query(result.positions[result.faces].mean(axis=1), workers=-1)
+    if source.material_ids is not None:
+        face_centers = result.positions[result.faces].mean(axis=1)
+        _, face_nearest = cKDTree(centers).query(face_centers, workers=-1)
         changes["material_ids"] = source.material_ids[face_nearest]
     if source.uv is not None:
         uv = _barycentric(result.positions, triangles)
@@ -54,11 +56,46 @@ def simplify(mesh: Mesh, target: int, budget=None, skeleton: Skeleton | None = N
         changes.update(weights=weights, joints=joints)
     result = result.replace(**changes)
     if budget:
-        check = audit(result, budget, skeleton)
+        check = audit(result, budget, skeleton, allow_open=allow_open)
         if not check["ok"]:
             raise SculptError("BUDGET_EXCEEDED", "Simplified asset does not fit the export-vertex budget",
                               "Lower the triangle target to leave room for UV and material seams")
     return result
+
+
+def simplify_region(mesh: Mesh, target: int, protected: np.ndarray, skeleton: Skeleton | None = None) -> Mesh:
+    """Preserve a high-detail region (hands) while reducing the rest; weld the shared border."""
+    protected = np.asarray(protected, dtype=bool)
+    if protected.shape != (len(mesh.faces),):
+        raise ValueError("Protected mask must have one entry per face")
+    if len(mesh.faces) <= target or not protected.any() or protected.all():
+        return simplify(mesh, target, None, skeleton)
+
+    def subset(mask, name):
+        return Mesh(mesh.positions, mesh.faces[mask],
+                    mesh.uv[mask] if mesh.uv is not None else None,
+                    mesh.material_ids[mask] if mesh.material_ids is not None else None,
+                    mesh.joints, mesh.weights, name).clean()
+
+    keep = subset(protected, mesh.name + ".protected")
+    keep_target = min(len(keep.faces), max(4, int(target * .60)))
+    if len(keep.faces) > keep_target:
+        keep = simplify(keep, keep_target, None, skeleton, preserve_border=True, allow_open=True)
+    rest_target = target - len(keep.faces)
+    if rest_target < 4:
+        raise SculptError("BUDGET_TOO_SMALL", "Protected detail leaves no room for the base mesh")
+    rest = simplify(subset(~protected, mesh.name + ".base"), rest_target, None, skeleton,
+                    preserve_border=True, allow_open=True)
+    merged = keep.merged(rest).clean()
+    report = audit(merged, None, skeleton)
+    if not report["ok"]:
+        merged = keep.merged(rest).clean(tolerance=1e-5)
+        report = audit(merged, None, skeleton)
+    if not report["ok"]:
+        codes = ", ".join(e["code"] for e in report["errors"])
+        raise SculptError("SIMPLIFICATION_FAILED", f"Protected-region simplification did not produce a closed welded mesh ({codes})",
+                          "Increase the triangle budget or source resolution for the protected detail")
+    return merged.replace(name=mesh.name)
 
 
 def _barycentric(points, triangles):

@@ -661,7 +661,14 @@ def cmd_clothe(ctx, a):
             j, w = np.concatenate((j, j)), np.concatenate((w, w))
         if len(j) == len(o.mesh.positions):
             o.mesh = o.mesh.replace(joints=j, weights=w)
-    ctx.say(f"clothe -> {o.name}: {len(o.mesh.faces)} tris (offset {off}, thickness {th}){', skinned' if o.mesh.weights is not None else ''}")
+    hidden = ""
+    if a.bool("hide", False):                   # game practice: drop the body surface the garment covers (keeps the triangle budget)
+        body.mesh = tools.delete_faces(body.mesh, faces).replace(name=body.name)
+        body.sets.clear()
+        hidden = f"; hid {len(faces)} covered body tris"
+    over = ctx.scene.mode == "realtime" and sum(len(x.mesh.faces) for x in ctx.scene.objs.values()) > ctx.scene.budget["triangles"]
+    ctx.say(f"clothe -> {o.name}: {len(o.mesh.faces)} tris (offset {off}, thickness {th}){', skinned' if o.mesh.weights is not None else ''}{hidden}"
+            + ("  WARNING: scene is over the realtime budget; use thick=0 hide=1 for single-layer game garments" if over else ""))
 
 
 @command("deform")

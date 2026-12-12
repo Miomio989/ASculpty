@@ -57,7 +57,7 @@ def capsule(r=0.25, h=1.0, seg=16, dome=4, name="capsule"):
     prof += [[-h / 2, r], [h / 2, r]]
     prof += [[h / 2 + r * np.cos(np.pi / 2 * i / (dome + 1)), r * np.sin(np.pi / 2 * i / (dome + 1))] for i in range(dome, 0, -1)]
     prof += [[h / 2 + r, r * 1e-3]]
-    return lathe(prof, seg, name, False)
+    return lathe(prof, seg, name, True)           # caps close the (tiny) pole holes: the capsule must be watertight
 
 
 def torus(R=0.5, r=0.15, seg=32, rseg=14, name="torus"):

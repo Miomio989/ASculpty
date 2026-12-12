@@ -1,0 +1,34 @@
+# ASculpty session - agent manual (compressed)
+Interactive sculpting for AI agents: `asculpty session CMD ...` (or `asculpty-session`). State persists in a project dir between calls; you edit with numeric commands, then LOOK with `view` and run `check`. No GUI. (The declarative recipe CLI is `asculpty` without `session`; see AGENT.md.)
+
+## Basics
+- Units metres. +Y up, **-Z forward**: characters face -Z, their left side is -X (same as the recipe CLI). Triangle meshes.
+- Project dir: `-p DIR` or env `ASCULPTY_SESSION` (default `./.asculpty-session`). Create: `asculpty session new [mode=realtime|cgi] [tier=ps2|psp|mobile|hl2|oblivion] [tris=N] [tex=N] [name=] [force=1]`.
+- One command: `asculpty session box name=a size=1,2,1`. Batch (preferred, fast): `asculpty session run script.txt` | `run - <<'EOF' ... EOF` | `-c "cmd1 ; cmd2"`.
+- Script: one command per line or `;`-separated; `"quotes"` for spaces; `//` comments. Keys ignore case/`-`/`_`. Typos are errors with suggestions. Flags before the command: `-k` keep going after an error, `--atomic` roll back the whole batch on error. A failed command leaves no partial change; exit code 1.
+- Every mutating command = 1 undo step (persistent): `undo [n]`, `redo [n]`, `history`. Experiment freely.
+- Realtime mode = hard triangle budget (tier or `tris=`): `check` fails the scene when exceeded. `mode cgi` = high budget, 4k textures.
+
+## Workflow
+1. `gen human name=hero style=real|anime|chibi sex=n|f|m build=0.5 [height= fingers=0|1 pose=apose|tpose tris= cell=]` -> ONE watertight skinned body + separate eyes + rig. Or build props by hand (below).
+2. `view sheet` (front, 3q, left, back) after every few commands; `view front mode=wire` for topology; `view poses` for deformation; `view mode=weights bone=upper_arm.L`.
+3. Shape: `select` + `move|rot|scale ... sel=@ falloff=R sym=x`, `sculpt`, `smooth`, `deform`. Re-mesh blobs for big changes (`blob`).
+4. Dress: `select hero where="y>0.85 && y<1.3" ; clothe hero sel=@ name=shirt color=#c33 [thick=0 hide=1 offset= smooth=]` (shell inherits skin). Realtime garments: `thick=0 hide=1` (single layer, covered body faces removed).
+5. `uv smart OBJ` (after geometry is final), `check`, `export out/hero.glb`.
+Order matters: extrude/inset/subdiv/mirror/delete drop UV+skin (they would be stale): model -> UV -> rig/skin -> export.
+
+## Selection
+`select [obj] [name=sel type=f|v mode=new|add|sub|and] PREDICATES`: `all=1`, `box=x0,y0,z0,x1,y1,z1`, `sphere=cx,cy,cz,r`, `where="y>1 && abs(x)<.2"` (vars x y z nx ny nz area idx; faces use centres), `normal=nx,ny,nz tol=deg`, `slot=NAME,..`, `ids=3,5-9`, `shell=N`, `from=SET`, `grow=n shrink=n invert=1 none=1`, `sym=x` (also match the mirrored side). Commands take `sel=@` (set `sel`) or `sel=NAME`; no `sel=` = whole mesh. `sets [obj] [del=NAME]`.
+
+## Commands
+- Scene: `info [detail=1]`, `list`, `use`, `del A B`, `rename A B`, `dup [sel=] [at=]`, `merge A B name=OUT [keep=1]`, `split`, `mode`, `mat NAME [color= rough= metal=]`, `mat assign NAME [sel=@]`, `slotmat SLOT|* MATERIAL`.
+- Primitives (all take `name= at= rot= scale= mat= color= replace=1`): `box size= seg=`, `sphere r= seg=` (cube-sphere), `cylinder r= h= seg= rings= rtop=`, `cone`, `capsule r= h=`, `torus R= r=`, `plane size= seg=`, `tube pts="x,y,z ..." r=a,b,c sides= rings=`, `lathe profile="y,r y,r ..." seg= subdiv=`.
+- Edit: `move|rot|scale by= [pivot= sel=@ falloff=R fall=smooth|linear|sharp|const|sphere sym=x]`, `extrude sel=@ dist= scale= steps=`, `inset sel=@ t= depth=`, `subdiv levels=`, `smooth iters= [sel= falloff=]`, `mirror axis=x keep=pos|neg`, `weld eps=`, `delete sel=@`, `fixnormals`, `flip`, `solidify t=`, `offset d= [sel=]`, `deform bend|twist|taper|stretch axis=y amount= [lo= hi= dir= sel=]`, `sculpt brush=grab|inflate|smooth|pinch|flatten at= radius= strength= [dir= to= sym=x]`, `simplify tris=N` (closed meshes only).
+- Blobs (smooth SDF union = one continuous surface, no glued parts): `blob new B` -> `blob add B sphere c= r= | ell c= r=rx,ry,rz | capsule a= b= ra= rb= | box c= h= round=` with `k=blend tag=REGION sym=x op=add|sub` -> `blob mesh B [cell=0.012 tris=N name=OBJ]`. Regions (tags) become material slots (`select slot=`), `skin auto` uses `rig map SLOT BONE`.
+- Rig: `rig show|add NAME at= parent=|map SLOT BONE|clear`, `skin auto [obj] [iters= alpha=]` (region seeds, diffused along the mesh surface, 4 influences), `skin clear`, `pose BONE rot=rx,ry,rz [loc=]` (degrees about rest-pose world axes through the joint), `pose preset=arms_up|reach|elbows|squat|stride|twist|bow`, `pose reset`. Poses are for inspection (`view pose=1`, `view poses`); export stays rest pose.
+- UV/texture: `uv smart [angle=66 margin=0.006]`, `uv layout out=`, `uv info`, `tex uvguide [out=]` (PNG for APainty), `tex assign MATERIAL FILE.png`, `tex apainty script="..."` (runs the APainty CLI).
+- QA: `check [obj] [strict=1 open=1]`: topology (holes, non-manifold, degenerate), budget (triangles, export vertices incl. seams), shells (floating parts), x-symmetry, UV overlap/range, skin influences, slivers. PASS/WARN/FAIL per object + scene budget.
+- Out: `view [front|back|left|right|top|bottom|3q|sheet|turn|poses] [mode=clay|mat|normal|wire|flat|weights|uv size= pose=1 persp=35 out=]`, `export FILE.glb|.obj [objs] [force=1]` (GLB keeps skeleton, materials, embedded textures).
+
+## Honest limits
+Triangle meshes (no quad retopology). Blob bodies are uniform-resolution then QEM-decimated: fingers need `fingers=1` and cgi-size cells (>=6 mm). No face-shape sculpting beyond SDF nodes/brushes - refine with `sculpt` and compare views. `check` proves structure, not beauty: always look.
