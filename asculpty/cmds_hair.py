@@ -42,7 +42,8 @@ def cmd_lock(ctx, a):
     rr = np.interp(np.linspace(0, 1, seg + 1), np.linspace(0, 1, len(radii)), radii) if len(radii) > 1 else np.full(seg + 1, radii[0])
     sym = a.str("sym") == "x"
     for i in range(seg):
-        n = {"t": "capsule", "op": op, "k": float(k), "tag": tag, "a": path[i].tolist(), "b": path[i + 1].tolist(),
+        # only the root capsule blends into the scalp; inner joints stay (almost) hard so smooth-union bulges (~k/4 per joint) cannot ripple the lock
+        n = {"t": "capsule", "op": op, "k": float(k if i == 0 else min(k, 0.002)), "tag": tag, "a": path[i].tolist(), "b": path[i + 1].tolist(),
              "ra": float(rr[i]), "rb": float(rr[i + 1])}
         if sym:
             n["sym"] = "x"

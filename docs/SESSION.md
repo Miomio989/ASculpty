@@ -53,3 +53,11 @@ Triangle meshes (no quad retopology). Blob bodies are uniform-resolution then QE
 - `stroke name= on=OBJ[,OBJ] pts="x,y x,y ..." r=a,b,c [lift= sym=x mat= side=front|back]`: tube laid on the surface seen from the front (heights come from the surface): brows, lashes (`on=body,body_eyes`), mouth, lacing.
 - `mat NAME soft=0..1`: toon normals diffused over the mesh (skin: 1, hair 0.75, boots 0.6): clean painted shadow shapes; creases are not inked on soft>0.5 materials.
 - Eyes (`gen human`): slots eye_white, iris, pupil, iris_rim, eye_hi; CGi anime/chibi use 36x48 spheres, realtime keeps 12x12. `view hero` = low-elevation 3/4 camera. Render memory: `size=1200 ss=3` fits a 4 GB machine; 1400 does not.
+
+## Example-remake tooling (0.7.0)
+- `lock BLOB pts="x,y,z x,y,z ..." r=r0,r1,.. [k=0.01 seg=10 sym=x tag=hair op=add]`: a tapered curved tube swept on a spline, added to a blob as capsules (only the root blends into the existing blob, so locks stay rippleless). Hair locks, bangs, braids, tails.
+  Hair recipe: scalp `ell`, then `blob add hair ell ... op=sub` for the face volume AND a `box op=sub` over the eye/cheek zone (a solid cap leaves a hair film inside the sockets), then locks, then `blob mesh`.
+- `face BODY [lashw= browh= smile= blush=0|1 replace=1]`: anime face paint (upper lid + flick, lower lid, brows, nose tick, mouth, blush hatching) placed from the generator's landmarks (stored with the body by `gen human`). Never hand-guess eye coordinates.
+- `skirt ... arc=a0,a1 fit=OBJ[,OBJ]`: `arc` (degrees about Y, x=cos z=sin, front=270) builds an open wrap (apron); `fit` takes several objects, so an apron fitted to `body,skirt` stays outside the dress folds.
+- `view sheet ... inset=face|x,y,z fr=0.17 iview=front|3q|... ilabel=TEXT`: the close-up panel is frontal for faces (a 3/4 face crop distorts features).
+- Anime eye: iris 66 deg, pupil 21 deg (thin sclera sliver), eye 72x96 tessellation in cgi; the lid line is painted by `face`, not modelled.

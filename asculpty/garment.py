@@ -67,8 +67,7 @@ def _smooth_circ(a, passes, axis, wrap=True):
             pad[axis] = (1, 1)
             p = np.pad(a, pad, mode="edge")
             n = a.shape[axis]
-            sl = lambda s: tuple(slice(s, s + n) if i == axis else slice(None) for i in range(a.ndim))  # noqa: E731
-            a = (p[sl(0)] + 2 * a + p[sl(2)]) / 4.0
+            a = (np.take(p, np.arange(0, n), axis=axis) + 2 * a + np.take(p, np.arange(2, n + 2), axis=axis)) / 4.0
     return a
 
 

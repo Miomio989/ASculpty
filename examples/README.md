@@ -28,6 +28,7 @@ asculpty session check                        # structural gate (must pass)
 The script ends with the `view sheet ... out=examples/<id>.jpg` render.
 
 ## Current set (iteration 0.7.0)
+Built now: **alice**. Planned for this iteration, not built yet: **elf** and **demon** (they are not in `manifest.json`; a test enforces that the manifest matches the files on disk).
 - **alice** — cute anime Alice (Alice in Wonderland, non-Disney): blonde hair + black Alice band,
   blue dress, white pinafore apron, white stockings, black Mary Janes.
 - **elf** — semi-realistic cartoonish (Clash of Clans / Zynga register) blonde elf: two braids + thick
