@@ -44,7 +44,7 @@ Triangle meshes (no quad retopology). Blob bodies are uniform-resolution then QE
 - Painting by predicate: `select OBJ where="..." name=sel smooth=N` then `mat assign MAT OBJ sel=@ smooth=N` (`smooth` = majority-vote clean-up of region borders). Use planar `where=` cuts (not skin regions) for garment edges: skin-region borders are noisy.
 - `clothe ... border=10` Taubin-smooths the cut edge of a garment; pinch points of the selection are repaired automatically (no non-manifold shells).
 - `torus major= minor=` (keys ignore case, so `R=`/`r=` collide).
-- Example: `examples/gothic_lolita.asc` (original anime girl: bob cut, amber eyes, red/black gothic lolita minidress, thigh-high boots; static, plain colours/gradients) and `examples/gothic_lolita_render.asc` (one hero JPEG).
+- Examples: `examples/` is a curated set remade each major iteration (see `examples/README.md` + `manifest.json`); each character is one `.asc` script ending in a single multi-view `view sheet ... inset=face` JPEG.
 
 ## Garments, strokes, anime shading (0.6.0)
 - `gen human style=anime sex=f height=1.60 armangle=58 ...`: anime body/face (smooth tapered limbs, V-line jaw, tiny nose/mouth, big eyes seated flush). `armangle=` = arm angle below horizontal in degrees (24 = A-pose-ish, 58 = relaxed).

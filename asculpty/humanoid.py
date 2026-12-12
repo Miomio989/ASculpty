@@ -71,7 +71,7 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     # ---------------- head: cranium, brow, cheeks, nose, lips, jaw, ears ----------------
     eye_y = HY(0.110 if style == "anime" else 0.118)
     eye_x, eye_r = 0.034 * hs * (1.15 if style != "real" else 1.0), st["eye"] * hs
-    eye_z = (0.071 if style == "anime" else 0.086) * hs
+    eye_z = (0.064 if style == "anime" else 0.086) * hs
     if anime:
         # anime face: tall soft cranium, narrow V-line jaw, small pointed chin, round cheeks, tiny nose and mouth, big eyes seated flush
         add("ell", "head", 0.026 * hs, c=P(0, HY(0.142), -0.012 * hs), r=P(0.076 * hs, 0.092 * hs, 0.098 * hs))              # cranium
@@ -84,7 +84,7 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
         add("sphere", "head", 0.008 * hs, c=P(0, HY(0.056), 0.096 * hs), r=0.0070 * hs)                                      # nose tip (a small button)
         add("ell", "head", 0.007 * hs, c=P(0, HY(0.0295), 0.088 * hs), r=P(0.013 * hs, 0.0065 * hs, 0.009 * hs))             # mouth bump
         add("ell", "head", 0.008 * hs, c=P(0.078 * hs, eye_y - 0.004 * hs, -0.018 * hs), r=P(0.010 * hs, 0.028 * hs, 0.018 * hs), sym=True)   # ears
-        add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.28, eye_r * 1.08, eye_r * 1.25), sym=True)   # eye sockets
+        add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.30, eye_r * 0.82, eye_r * 1.25), sym=True)   # almond sockets: lids cover top/bottom of the eye
     else:
         add("ell", "head", 0.022 * hs, c=P(0, HY(0.140), -0.014 * hs), r=P(0.077 * hs, 0.093 * hs, 0.101 * hs))              # cranium (deeper at the back)
         add("ell", "head", 0.030 * hs, c=P(0, HY(0.092), 0.026 * hs), r=P(0.068 * hs, 0.092 * hs, 0.078 * hs))              # face mass

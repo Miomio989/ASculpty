@@ -104,15 +104,36 @@ def test_export_ignores_toon_only_material_keys(session):
     assert (session.dir / "out.glb").stat().st_size > 200
 
 
-def test_gothic_lolita_example_builds_clean(session, capsys):
+def test_examples_manifest_matches_files():
+    """The examples system: manifest must list exactly the scripts/JPEGs on disk, one multi-view JPG per example."""
+    import json
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "examples" / "gothic_lolita.asc"
+
+    from PIL import Image
+    root = Path(__file__).resolve().parent.parent / "examples"
+    man = json.loads((root / "manifest.json").read_text())
+    assert man["iteration"] and man["policy"]
+    listed = {e["id"] for e in man["examples"]}
+    assert listed, "manifest lists no examples"
+    for e in man["examples"]:
+        assert (root / e["script"]).exists(), e["script"]
+        img = root / e["image"]
+        assert img.exists() and img.suffix == ".jpg", e["image"]
+        im = Image.open(img)
+        assert im.width > im.height                                  # several views laid out side by side
+    on_disk = {p.stem for p in root.glob("*.asc")}
+    assert on_disk == listed, (on_disk, listed)                      # no orphan scripts
+
+
+def test_alice_example_builds_clean(session, capsys):
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "examples" / "alice.asc"
     assert session("new mode=cgi tris=500000")[0] == 0
     assert cli.main(["session", "run", str(script)]) == 0, capsys.readouterr().out[-600:]
     capsys.readouterr()
     code, out = session("check")
     assert "[FAIL]" not in out, out
-    assert "shells=1" in session("info hair")[1]                      # the bob is one continuous watertight blob
+    assert "shells=1" in session("info hair")[1]                      # hair is one continuous watertight blob
     assert session("info")[1].count("skin=yes") == 0                  # static: no skin weights on any object
 
 

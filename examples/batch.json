@@ -1,1 +1,0 @@
-{"operations": [{"op": "material", "name": "Tunic", "values": {"color": "#8a4a32", "roughness": 0.85}}, {"op": "material", "name": "Hood", "values": {"color": "#5e3327"}}, {"op": "transform", "name": "hero", "values": {"translation": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]}}]}

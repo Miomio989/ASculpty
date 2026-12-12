@@ -1,0 +1,16 @@
+{
+  "iteration": "0.7.0",
+  "policy": "Remade from scratch every major update iteration; the previous iteration's scripts and JPEGs are deleted. Each example ships exactly one JPG with multiple views (front, 3/4, left, back) plus a face close-up. Plain colours and linear/radial gradients only, no image textures. This manifest must match the files on disk (enforced by tests).",
+  "render": "view sheet mode=toon views=front,3q,left,back inset=face persp=24 bg=#eef1f6 ss=3 quality=95 out=examples/<id>.jpg",
+  "examples": [
+    {
+      "id": "alice",
+      "title": "Alice",
+      "style": "anime",
+      "script": "alice.asc",
+      "image": "alice.jpg",
+      "description": "Cute anime Alice in Wonderland (non-Disney): blonde hair + black Alice band, blue dress, white pinafore apron, white stockings, black Mary Janes.",
+      "build": ["asculpty session new mode=cgi tris=500000 force=1", "asculpty session run examples/alice.asc"]
+    }
+  ]
+}
