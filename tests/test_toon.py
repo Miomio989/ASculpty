@@ -65,3 +65,53 @@ def test_shade_has_discrete_bands():
     lum = out.mean(-1)[0]
     assert len(np.unique(np.round(lum, 2))) < 24 and lum.max() > lum.min() * 1.2
     assert "toon" in render.MODES
+
+
+def test_drop_bowties_splits_pinch_points():
+    from asculpty import tools
+    from asculpty.mesh import Mesh
+    P = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0]], float)
+    m = Mesh(P, np.array([[0, 1, 2], [0, 3, 4]]))
+    keep, dropped = tools.drop_bowties(m, np.ones(2, bool))
+    assert dropped == 2 and not keep.any()
+    ok, dropped = tools.drop_bowties(Mesh(P, np.array([[0, 1, 2], [0, 2, 3]])), np.ones(2, bool))
+    assert dropped == 0 and ok.all()
+
+
+def test_smooth_border_only_moves_border_vertices():
+    from asculpty import tools
+    from asculpty.mesh import Mesh
+    ang = np.linspace(0, 2 * np.pi, 13)[:-1]
+    rad = np.where(np.arange(12) % 2 == 0, 1.0, 1.3)               # saw-tooth border
+    P = np.vstack([[0, 0, 0], np.stack((rad * np.cos(ang), rad * np.sin(ang), 0 * ang), 1)])
+    F = np.array([[0, 1 + i, 1 + (i + 1) % 12] for i in range(12)])
+    m = tools.smooth_border(Mesh(P, F), 10)
+    r2 = np.linalg.norm(m.positions[1:, :2], axis=1)
+    assert np.allclose(m.positions[0], 0) and np.ptp(r2) < 0.1 * np.ptp(rad)
+
+
+def test_select_and_mat_assign_smooth_and_torus_aliases(session):
+    session("new mode=cgi")
+    code, out = session("sphere name=s r=0.5 seg=16 ; select s where=\"y>0\" name=sel smooth=2 ; mat assign cap s sel=@ smooth=2 ; torus name=t major=0.4 minor=0.1 ; info t")
+    assert code == 0, out
+    assert "size=1x0.19" in out                          # R= and r= collide (keys ignore case); major=/minor= do not
+
+
+def test_export_ignores_toon_only_material_keys(session):
+    session("new mode=cgi")
+    code, out = session("box name=b mat=m color=#ff0000 ; mat m grad=#0000ff shine=1 gloss=0.5 ; export out.glb force=1")
+    assert code == 0, out
+    assert (session.dir / "out.glb").stat().st_size > 200
+
+
+def test_pilot_example_builds_clean(session, capsys):
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "examples" / "pilot.asc"
+    assert session("new mode=cgi tris=400000")[0] == 0
+    assert cli.main(["session", "run", str(script)]) == 0, capsys.readouterr().out[-600:]
+    capsys.readouterr()
+    code, out = session("check")
+    assert "[FAIL]" not in out, out
+    info = session("info hair")[1]
+    assert "shells=1" in info                                        # the hair is one continuous watertight blob
+    assert session("info")[1].count("skin=yes") == 0                 # T-pose, static: no skin weights on any object

@@ -9,7 +9,7 @@ Per-material toon attributes (set with `mat NAME color=#top grad=#bottom shine=1
   gloss       0..1 strength of the hard anime specular highlight (default derived from roughness)
 
 Outline weights are *classes*, like a painter's line weights, not one uniform stroke (widths in final-image pixels at 900 px
-height, scaled with `lw`): silhouette (outward only, like an inverted-hull outline) > depth overlap > material boundary > crease.
+height, scaled with `lw`; deliberately hair-thin): silhouette (outward only, like an inverted-hull outline) > depth overlap > material boundary > crease.
 """
 import numpy as np
 from scipy import ndimage
@@ -23,7 +23,7 @@ HALF = HALF / np.linalg.norm(HALF)
 LIT_T, DEEP_T, SOFT = 0.12, -0.42, 0.022             # band thresholds on N.L and the (anti-aliasing) softness of each cel edge
 SHADE_TINT = np.array([0.78, 0.72, 0.90], np.float32)  # shadow = base * cool tint (Koikatsu-style hue-shifted shadow)
 DEEP_TINT = np.array([0.54, 0.48, 0.72], np.float32)
-WEIGHTS = {"sil": 1.30, "depth": 0.95, "mat": 0.80, "crease": 0.55}
+WEIGHTS = {"sil": 0.95, "depth": 0.72, "mat": 0.55, "crease": 0.40}
 
 
 def _smooth(e0, e1, x):

@@ -140,12 +140,17 @@ def cmd_mat(ctx, a):
         return
     if sub == "assign":
         if len(a.pos) < 2:
-            fail("mat assign MATNAME [obj] [sel=@]")
+            fail("mat assign MATNAME [obj] [sel=@ smooth=N]")
         name = a.pos[1]
         del a.pos[:2]
         o = ctx.obj(a)
         sel = ctx.sel_name(a)
         faces = ctx.fidx(o, sel, "mat assign") if sel else np.arange(len(o.mesh.faces))
+        smooth = a.int("smooth", 0)
+        if smooth > 0:                                   # majority-vote the painted region so panel borders have no triangle-scale spurs
+            m = np.zeros(len(o.mesh.faces), bool)
+            m[faces] = True
+            faces = np.flatnonzero(tools.smooth_region(o.mesh, m, smooth))
         ctx.material(name)
         k = ctx.slot(o, name)
         o.slot_mat[name] = name
@@ -280,6 +285,9 @@ def cmd_select(ctx, a):
     if not state["any"] and not none and name in o.sets and o.sets[name]["t"] == typ:   # grow/shrink/invert modify the existing set
         cur = np.zeros(N, bool)
         cur[o.sets[name]["i"]] = True
+    sm = a.int("smooth", 0)
+    if sm > 0 and typ == "f":                         # majority-vote the face set: clean region borders (e.g. a garment neckline)
+        cur = tools.smooth_region(m, cur, sm)
     A = tools.adjacency(m)
     for _ in range(grow):
         if typ == "v":
@@ -370,7 +378,7 @@ def cmd_capsule(ctx, a):
 
 @command("torus")
 def cmd_torus(ctx, a):
-    place(ctx, a, prims.torus(a.num("R", 0.5), a.num("r", 0.15), a.int("seg", 32), a.int("rseg", 14)), "torus")
+    place(ctx, a, prims.torus(a.num("major|R", 0.5), a.num("minor|r", 0.15), a.int("seg", 32), a.int("rseg", 14)), "torus")
 
 
 @command("plane")
@@ -643,10 +651,16 @@ def cmd_clothe(ctx, a):
     """Shell offset from a body region: editable, swappable outfits. Inherits the body's skin weights."""
     body = ctx.obj(a)
     faces = ctx.fidx(body, ctx.sel_name(a), "clothe")
+    sel_mask = np.zeros(len(body.mesh.faces), bool)
+    sel_mask[faces] = True
+    sel_mask, fixed = tools.drop_bowties(body.mesh, sel_mask)      # pinch points would become non-manifold edges when solidified
+    faces = np.flatnonzero(sel_mask)
     name, off, th, it = a.str("name", "cloth"), a.num("offset", 0.008), a.num("thick", 0.004), a.int("smooth", 1)
     matn, col = a.str("mat", "cloth"), a.str("color")
     m = tools.extract_faces(body.mesh, faces).replace(material_ids=None, uv=None)
     m = tools.offset_normals(m, None, off + th)
+    if a.int("border", 10):                                   # smooth the cut edge of the garment (neckline / cuffs) along its loop
+        m = tools.smooth_border(m, a.int("border", 10))
     if it:
         m = tools.smooth(m, None, it, 0.4, -0.42, True)
     if th > 0:
@@ -669,6 +683,7 @@ def cmd_clothe(ctx, a):
         hidden = f"; hid {len(faces)} covered body tris"
     over = ctx.scene.mode == "realtime" and sum(len(x.mesh.faces) for x in ctx.scene.objs.values()) > ctx.scene.budget["triangles"]
     ctx.say(f"clothe -> {o.name}: {len(o.mesh.faces)} tris (offset {off}, thickness {th}){', skinned' if o.mesh.weights is not None else ''}{hidden}"
+            + (f"; repaired {fixed} faces at pinch points" if fixed else "")
             + ("  WARNING: scene is over the realtime budget; use thick=0 hide=1 for single-layer game garments" if over else ""))
 
 

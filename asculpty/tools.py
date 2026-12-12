@@ -428,3 +428,78 @@ def shells(mesh):
     g = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n))
     count, lab = connected_components(g, directed=False)
     return count, lab[mesh.faces[:, 0]]
+
+
+def face_neighbors(mesh):
+    """Edge-adjacent face pairs as an (E,2) int array (each manifold edge once)."""
+    F = mesh.faces
+    e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    fid = np.tile(np.arange(len(F)), 3)
+    key = np.sort(e, axis=1)
+    order = np.lexsort((key[:, 1], key[:, 0]))
+    ks, fs = key[order], fid[order]
+    same = np.flatnonzero((ks[1:] == ks[:-1]).all(axis=1))
+    return np.stack((fs[same], fs[same + 1]), axis=1)
+
+
+def smooth_region(mesh, mask, iters=2, lo=0.40, hi=0.60):
+    """Majority-vote clean-up of a face selection (removes triangle-scale spurs and pinholes along painted panel borders).
+
+    A selected face leaves the region when under `lo` of its neighbours are selected; an unselected face joins when over `hi` are."""
+    mask = np.asarray(mask, bool).copy()
+    pairs = face_neighbors(mesh)
+    deg = np.bincount(pairs.ravel(), minlength=len(mask)).astype(float)
+    for _ in range(max(0, int(iters))):
+        cnt = np.zeros(len(mask))
+        np.add.at(cnt, pairs[:, 0], mask[pairs[:, 1]])
+        np.add.at(cnt, pairs[:, 1], mask[pairs[:, 0]])
+        frac = cnt / np.maximum(deg, 1)
+        mask = np.where(mask, frac >= lo, frac > hi)
+    return mask
+
+
+def drop_bowties(mesh, mask, max_iter=12):
+    """Remove faces around pinch ("bow-tie") vertices of a face selection until its border is a set of simple loops.
+
+    A border vertex of a manifold open patch has exactly two border edges; more means two fans touch at one point, which
+    solidify() would turn into non-manifold edges. Returns (mask, number_of_faces_dropped)."""
+    mask = np.asarray(mask, bool).copy()
+    F, dropped = mesh.faces, 0
+    for _ in range(max_iter):
+        sub = F[mask]
+        if not len(sub):
+            break
+        e = np.sort(np.concatenate([sub[:, [0, 1]], sub[:, [1, 2]], sub[:, [2, 0]]]), axis=1)
+        uniq, cnt = np.unique(e, axis=0, return_counts=True)
+        border = uniq[cnt == 1]
+        per_vertex = np.bincount(border.ravel(), minlength=len(mesh.positions))
+        bad = per_vertex > 2
+        if not bad.any():
+            break
+        kill = mask & bad[F].any(axis=1)
+        dropped += int(kill.sum())
+        mask &= ~kill
+    return mask, dropped
+
+
+def smooth_border(mesh, iters=8, lam=0.5, mu=-0.53):
+    """Taubin-smooth ONLY the open-border vertices along their border loops (removes the triangle-scale sawtooth of a cut
+    garment edge, e.g. a neckline or cuff) without shrinking the loop. Interior vertices are untouched."""
+    F = mesh.faces
+    e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=1)
+    uniq, cnt = np.unique(e, axis=0, return_counts=True)
+    b = uniq[cnt == 1]
+    if not len(b):
+        return mesh
+    n = len(mesh.positions)
+    P = mesh.positions.astype(np.float64).copy()
+    deg = np.bincount(b.ravel(), minlength=n).astype(float)
+    on = deg > 0
+    for k in range(max(0, int(iters)) * 2):
+        w = lam if k % 2 == 0 else mu
+        acc = np.zeros_like(P)
+        np.add.at(acc, b[:, 0], P[b[:, 1]])
+        np.add.at(acc, b[:, 1], P[b[:, 0]])
+        avg = acc[on] / deg[on, None]
+        P[on] += w * (avg - P[on])
+    return mesh.replace(positions=P.astype(mesh.positions.dtype))

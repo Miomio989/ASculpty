@@ -36,3 +36,12 @@ Order matters: extrude/inset/subdiv/mirror/delete drop UV+skin (they would be st
 
 ## Honest limits
 Triangle meshes (no quad retopology). Blob bodies are uniform-resolution then QEM-decimated: fingers need `fingers=1` and cgi-size cells (>=6 mm). No face-shape sculpting beyond SDF nodes/brushes - refine with `sculpt` and compare views. `check` proves structure, not beauty: always look.
+
+## Toon / anime rendering (0.5.0)
+`view ... mode=toon` renders cel-shaded with thin weighted ink lines (MMD / Koikatsu look): banded light with cool-tinted shadow colours, one hard specular shape, a hair highlight band, rim light, and screen-space outlines in four weights (silhouette > depth overlap > material boundary > crease; each line is a dark version of the surface colour it outlines). Plain colours or two-colour vertical gradients, no image textures needed.
+- Materials: `mat NAME color=#top grad=#bottom shine=0|1 gloss=0..1 rough=` (`grad` = bottom colour over the material's own height range; `shine=1` = hair band; `gloss` = hard highlight strength, default from roughness). Lines and gradients follow MATERIALS, not skin regions.
+- View options: `ink=1` (line weight multiplier, 0 = off), `bg=#hex`, `ss=3` (supersampling), `label=0|1`, `scale=0|1`, `out=x.jpg` (JPEG, `quality=95`), `fmt=jpg`. `persp=28` gives a natural lens.
+- Painting by predicate: `select OBJ where="..." name=sel smooth=N` then `mat assign MAT OBJ sel=@ smooth=N` (`smooth` = majority-vote clean-up of region borders). Use planar `where=` cuts (not skin regions) for garment edges: skin-region borders are noisy.
+- `clothe ... border=10` Taubin-smooths the cut edge of a garment; pinch points of the selection are repaired automatically (no non-manifold shells).
+- `torus major= minor=` (keys ignore case, so `R=`/`r=` collide).
+- Example: `examples/pilot.asc` (original anime pilot: layered bodysuit, boots, SDF hair, T-pose, no rig) and `examples/pilot_render.asc` (multi-angle toon JPEGs + GLB).

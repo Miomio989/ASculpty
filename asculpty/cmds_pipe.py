@@ -1,4 +1,5 @@
 """Commands: SDF blobs, character generator, rigging/skinning/posing, UV, QA checks, views, export, textures."""
+import dataclasses
 import difflib
 import re
 import shutil
@@ -487,7 +488,8 @@ def cmd_export(ctx, a):
                 names.append(mn)
                 d = dict(s.mats.get(mn, s.mats["default"]))
                 d["name"] = mn
-                mats.append(Material(**d))
+                known = {f.name for f in dataclasses.fields(Material)}      # toon-only keys (grad/shine/gloss) are renderer data, not glTF
+                mats.append(Material(**{k: v for k, v in d.items() if k in known}))
             remap.append(names.index(mn))
         parts.append(o.mesh.replace(material_ids=np.asarray(remap)[ctx.face_slots(o)], name=o.name))
     use_skel = skel if any(p.weights is not None for p in parts) and path.suffix.lower() == ".glb" else None
