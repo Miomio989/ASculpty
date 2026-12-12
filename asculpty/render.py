@@ -160,7 +160,7 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
     if mode == "toon":
         C2, YR, GL, SH, GID, _SF = _extras(items)
         wy = P[tri[..., 0], 1] * b0[..., 0] + P[tri[..., 1], 1] * b1[..., 0] + P[tri[..., 2], 1] * b2[..., 0]
-        col = toon.shade(base, C2[t], wy, YR[t], GL[t], SH[t], nv)
+        col = toon.shade(base, C2[t], wy, YR[t], GL[t], SH[t], nv, ss=ss)
         img = np.where(hit[..., None], col, img)
         if lw > 0:
             fnw = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])

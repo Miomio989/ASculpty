@@ -136,3 +136,27 @@ def test_soft_normals_blend_toward_smooth():
     ns = render._soft_normals(P, F, vn, iters=20)
     assert np.allclose(np.linalg.norm(ns, axis=1), 1.0, atol=1e-5)
     assert np.linalg.norm(ns[0] - ns[3]) < np.linalg.norm(vn[0] - vn[3]) + 1e-6   # diffusion never sharpens
+
+
+def test_downward_skin_shadow_stays_warm_not_purple():
+    """Hands/fingers point down: the 2nd cel band must not turn skin into a saturated purple (the 0.6.0 'purple mitten' bug)."""
+    import numpy as np
+
+    from asculpty import toon
+    skin = np.array([0.99, 0.89, 0.83], np.float32)
+    nv = np.array([0.0, -1.0, 0.0], np.float32)[None, None]       # a downward-facing palm
+    out = toon.shade(skin[None, None], skin[None, None], np.array([[0.8]]), np.array([[[0.0, 1.0]]]),
+                     np.array([[0.0]]), np.array([[0.0]]), nv)[0, 0]
+    assert out[0] > 0.60 and out[0] > out[2] + 0.02               # readable warm shadow, red leads blue
+
+
+def test_hard_specular_is_tinted_gloss_not_a_white_hole():
+    import numpy as np
+
+    from asculpty import toon
+    boot = np.array([0.20, 0.20, 0.25], np.float32)
+    nv = toon.HALF.astype(np.float32)[None, None]                 # normal aligned with the half vector -> peak highlight
+    out = toon.shade(boot[None, None], boot[None, None], np.array([[0.5]]), np.array([[[0.0, 1.0]]]),
+                     np.array([[0.9]]), np.array([[0.0]]), nv)[0, 0]
+    assert out.max() < 0.80                                       # gloss reads as painted sheen, not a near-white dot
+    assert out.max() > boot.max()                                 # ...but still a highlight

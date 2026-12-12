@@ -20,9 +20,9 @@ RIM_DIR = np.array([0.75, 0.25, -0.45])
 RIM_DIR = RIM_DIR / np.linalg.norm(RIM_DIR)
 HALF = KEY + np.array([0.0, 0.0, 1.0])
 HALF = HALF / np.linalg.norm(HALF)
-LIT_T, DEEP_T, SOFT = 0.12, -0.42, 0.022             # band thresholds on N.L and the (anti-aliasing) softness of each cel edge
-SHADE_TINT = np.array([0.78, 0.72, 0.90], np.float32)  # shadow = base * cool tint (Koikatsu-style hue-shifted shadow)
-DEEP_TINT = np.array([0.54, 0.48, 0.72], np.float32)
+LIT_T, DEEP_T, SOFT = 0.12, -0.60, 0.022             # band thresholds on N.L and the (anti-aliasing) softness of each cel edge
+SHADE_TINT = np.array([0.80, 0.75, 0.90], np.float32)  # shadow = base * cool tint (Koikatsu-style hue-shifted shadow)
+DEEP_TINT = np.array([0.68, 0.62, 0.84], np.float32)   # 2nd band: gentle, not a saturated purple (downward faces stay readable)
 WEIGHTS = {"sil": 0.95, "depth": 0.72, "mat": 0.55, "crease": 0.40}
 
 
@@ -31,7 +31,7 @@ def _smooth(e0, e1, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def shade(base, base2, wy, yr, gloss, shine, nv):
+def shade(base, base2, wy, yr, gloss, shine, nv, ss=3):
     """Per-pixel cel colour. base/base2: (H,W,3) top/bottom colour; wy: world height; yr: (H,W,2) gradient range;
     gloss/shine: (H,W) material factors; nv: view-space unit normals (x right, y up, z toward the viewer)."""
     span = np.maximum(yr[..., 1] - yr[..., 0], 1e-6)
@@ -41,15 +41,19 @@ def shade(base, base2, wy, yr, gloss, shine, nv):
     b1 = _smooth(LIT_T - SOFT, LIT_T + SOFT, ndl)[..., None]
     b2 = _smooth(DEEP_T - SOFT, DEEP_T + SOFT, ndl)[..., None]
     out = col * DEEP_TINT * (1 - b2) + (col * SHADE_TINT * (1 - b1) + col * b1) * b2
-    # hard specular highlight (one flat shape, like painted gloss)
-    sp = np.clip(nv @ HALF, 0, 1)
+    # hard anime specular: one painted gloss shape, stretched vertically (a streak, not a white dot), tinted by the surface
+    nvh = nv * np.array([1.0, 0.55, 1.0], np.float32)
+    nvh = nvh / np.maximum(np.linalg.norm(nvh, axis=-1, keepdims=True), 1e-9)
+    sp = np.clip(nvh @ HALF, 0, 1)
     g = np.clip((gloss - 0.15) / 0.6, 0, 1)
-    hard = (_smooth(0.962, 0.972, sp) * g * (ndl > 0))[..., None]
-    out = out * (1 - 0.85 * hard) + (col * 0.25 + 0.80) * 0.85 * hard
-    # hair highlight band: a ring on the view-space upper part of the normal sphere
-    ring = np.exp(-(((nv[..., 1] - 0.42) / 0.11) ** 2)) * _smooth(0.25, 0.55, nv[..., 2]) * (0.4 + 0.6 * b1[..., 0])
+    hard = (_smooth(0.955, 0.975, sp) * g * (ndl > 0))[..., None]
+    out = out * (1 - 0.80 * hard) + (col * 0.40 + 0.55) * 0.80 * hard
+    # hair highlight band: a clean arc on the upper part of the head. Normals are blurred first so bumpy blob hair
+    # gives one smooth painted band instead of noisy streaks that follow every tessellation bump.
+    nvb = ndimage.gaussian_filter(nv, sigma=(2.5 * ss, 2.5 * ss, 0))
+    ring = np.exp(-(((nvb[..., 1] - 0.42) / 0.13) ** 2)) * _smooth(0.25, 0.55, nvb[..., 2]) * (0.4 + 0.6 * b1[..., 0])
     band = (_smooth(0.55, 0.70, ring) * shine)[..., None]
-    out = out * (1 - 0.55 * band) + (col * 0.35 + 0.65) * 0.55 * band
+    out = out * (1 - 0.50 * band) + (col * 0.35 + 0.65) * 0.50 * band
     # rim light on the lit side, tinted by the surface colour
     rim = (_smooth(0.60, 0.74, 1 - nv[..., 2]) * _smooth(-0.1, 0.35, nv @ RIM_DIR))[..., None]
     out = out + (col * 0.30 + 0.05) * rim * 0.55
