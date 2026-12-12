@@ -76,23 +76,39 @@ def cmd_blob(ctx, a):
 
 # ---------------------------------------------------------------- character generator
 def _eyes(ctx, name, eyes, style, skinned):
+    """Two eyeballs (separate mesh). Slots: white, iris, pupil, iris_rim (limbal ring), eye_hi (two painted highlights). Anime eyes get a
+    wider iris and finer tessellation so the iris is a clean disc, not an octagon."""
     cx, cy, cz, r = eyes["center"][0], eyes["center"][1], eyes["center"][2], eyes["radius"]
-    rings = 12
+    rings, seg = (36, 48) if style != "real" else (12, 16)
     prof = [[r * np.cos(np.pi * k / rings), max(r * np.sin(np.pi * k / rings), r * 1e-3)] for k in range(rings + 1)]
     prof = sorted(prof, key=lambda p: p[0])
-    base = lathe(prof, 12, "eyes", True)
+    base = lathe(prof, seg, "eyes", True)
     F = base.faces
     ctr = base.positions[F].astype(np.float64).mean(axis=1)
-    cosang = ctr[:, 1] / np.maximum(np.linalg.norm(ctr, axis=1), 1e-9)               # angle from the lathe pole (+Y)
     Pm = base.positions.astype(np.float64) @ rotation_matrix([-90, 0, 0]).T         # pole -> -Z (looks forward)
-    slot = np.where(cosang > np.cos(np.radians(16)), 2, np.where(cosang > np.cos(np.radians(40 if style != "real" else 31)), 1, 0))
+    cF = ctr @ rotation_matrix([-90, 0, 0]).T
+    cF /= np.maximum(np.linalg.norm(cF, axis=1, keepdims=True), 1e-9)
+    ang = np.degrees(np.arccos(np.clip(-cF[:, 2], -1, 1)))                           # angle from the gaze axis
+    step = 180.0 / rings
+    iris_a = {"real": 31.0, "anime": 47.0, "chibi": 44.0}.get(style, 40.0)
+    pupil_a = {"real": 12.0, "anime": 17.0, "chibi": 18.0}.get(style, 15.0)
+    iris_a, pupil_a = round(iris_a / step) * step + 1e-6, round(pupil_a / step) * step + 1e-6       # zone borders on ring borders: clean discs
+    hi1, hi2 = np.array([0.34, 0.40, -1.0]), np.array([-0.30, -0.34, -1.0])
+    hi1, hi2 = hi1 / np.linalg.norm(hi1), hi2 / np.linalg.norm(hi2)
     parts = []
     for sg in (1, -1):
+        d = cF * [sg, 1, 1]
+        slot = np.where(ang < pupil_a, 2, np.where(ang < iris_a - 5.0, 1, np.where(ang < iris_a, 3, 0)))
+        if style != "real":
+            slot = np.where((d @ hi1 > np.cos(np.radians(9.0))) | (d @ hi2 > np.cos(np.radians(4.5))), 4, slot)
         parts.append(Mesh(Pm * [sg, 1, 1] + [sg * cx, cy, cz], F if sg > 0 else F[:, ::-1], material_ids=slot, name=name))
     mesh = parts[0].merged(parts[1])
-    for s, c in (("eye_white", "#f4f1ec"), ("iris", "#3b6e8f" if style != "anime" else "#2fa3c7"), ("pupil", "#0b0b0d")):
-        ctx.material(s, color=c, roughness=0.15)
-    o = ctx.add(name, mesh, ["eye_white", "iris", "pupil"], {"eye_white": "eye_white", "iris": "iris", "pupil": "pupil"}, activate=False, replace=True)
+    iris = "#3b6e8f" if style != "anime" else "#2fa3c7"
+    rim = "#" + "".join(f"{int(int(iris[i:i + 2], 16) * 0.30):02x}" for i in (1, 3, 5))
+    for s, c in (("eye_white", "#f4f1ec"), ("iris", iris), ("pupil", "#0b0b0d"), ("iris_rim", rim), ("eye_hi", "#ffffff")):
+        if s not in ctx.scene.mats or s in ("eye_white", "pupil"):
+            ctx.material(s, color=c, roughness=0.15)
+    o = ctx.add(name, mesh, ["eye_white", "iris", "pupil", "iris_rim", "eye_hi"], {s: s for s in ("eye_white", "iris", "pupil", "iris_rim", "eye_hi")}, activate=False, replace=True)
     return o, len(parts[0].positions)
 
 
@@ -113,7 +129,7 @@ def _decimate_character(mesh, slots, target, detail):
 def cmd_gen(ctx, a):
     kind = a.pos.pop(0) if a.pos else None
     if kind != "human":
-        fail("gen human [name=hero style=real|anime|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose cell= tris= facedetail=0.3 polish=3 skin=1 eyes=1 skincolor=#hex replace=1]")
+        fail("gen human [name=hero style=real|anime|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose armangle=deg cell= tris= facedetail=0.3 polish=3 skin=1 eyes=1 skincolor=#hex replace=1]")
     s = ctx.scene
     style = a.enum("style", tuple(character.STYLES), "real")
     cgi = s.mode == "cgi"
@@ -126,7 +142,7 @@ def cmd_gen(ctx, a):
     do_skin, do_eyes, replace = a.bool("skin", True), a.bool("eyes", True), a.bool("replace", False)
     skin_col = parse_color(a.str("skincolor", "#e0ac8c"))
     ctx.uniq(name, replace)
-    ch = character.face_minus_z(character.human(height, style, sex, build, fingers, pose))
+    ch = character.face_minus_z(character.human(height, style, sex, build, fingers, pose, a.num("armangle")))
     if not cell_arg:                                 # default resolution adapts to the character's size instead of tripping the grid limit
         cell = blobmod.fit_cell(ch["nodes"], cell)
     mesh, slots, _ = blobmod.build(ch["nodes"], cell, name)
@@ -134,7 +150,7 @@ def cmd_gen(ctx, a):
     polish = a.int("polish", 3)                      # shrink-free Taubin passes remove marching-cubes voxel stair-stepping before decimation
     if polish > 0:
         mesh = tools.smooth(mesh, iters=polish)
-    eyes_tris = 2 * 12 * 12 * 2 if do_eyes else 0
+    eyes_tris = 2 * 36 * 48 * 2 if do_eyes else 0
     detail = a.num("facedetail", 0.30)              # share of the triangle budget kept for the head and hands (the readable parts)
     if tris and len(mesh.faces) > tris - eyes_tris:
         target = max(500, int((tris - eyes_tris) * 0.97))
@@ -366,7 +382,8 @@ def _items(ctx, objs, mode, pose, bone):
             for k in np.unique(mid):
                 sel = mid == k
                 yr[sel] = (fy[sel].min() - 1e-4, fy[sel].max() + 1e-4)
-            extra = dict(color2=c2[fs], yr=yr, gloss=gl[fs], shine=sh[fs], gid=mid)
+            sf = np.array([float(mt.get("soft") or 0.0) for mt in mats])
+            extra = dict(color2=c2[fs], yr=yr, gloss=gl[fs], shine=sh[fs], gid=mid, soft=sf[fs])
         scalar = None
         if mode == "weights":
             if m.weights is None or not s.rig:

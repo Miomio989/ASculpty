@@ -90,8 +90,10 @@ def soup(items):
 def _extras(items):
     """Per-face toon attributes: second (bottom) colour, gradient height range, gloss, hair-shine flag, line-group id."""
     C2, YR, GL, SH, GID = [], [], [], [], []
+    SF = []
     for gi, it in enumerate(items):
         nf = len(it["mesh"].faces)
+        SF.append(np.broadcast_to(np.asarray(it.get("soft", 0.0), np.float32), (nf,)))
         col = it.get("color")
         c1 = np.broadcast_to(np.asarray(col if col is not None else (0.72, 0.69, 0.66), np.float32), (nf, 3)) if np.ndim(col) < 2 else np.asarray(col, np.float32)
         c2 = it.get("color2")
@@ -101,7 +103,7 @@ def _extras(items):
         GL.append(np.broadcast_to(np.asarray(it.get("gloss", 0.0), np.float32), (nf,)))
         SH.append(np.broadcast_to(np.asarray(it.get("shine", 0.0), np.float32), (nf,)))
         GID.append(np.asarray(it["gid"], np.int64) + gi * 1000 if it.get("gid") is not None else np.full(nf, gi * 1000, np.int64))
-    return tuple(np.concatenate(x) for x in (C2, YR, GL, SH, GID))
+    return tuple(np.concatenate(x) for x in (C2, YR, GL, SH, GID, SF))
 
 
 def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93, 0.94, 0.95), margin=0.08, bounds=None, aspect=None, label=True,
@@ -145,17 +147,25 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
     else:
         n = verts_n[tri[..., 0]] * b0 + verts_n[tri[..., 1]] * b1 + verts_n[tri[..., 2]] * b2
         n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-20)
+        if mode == "toon":
+            sfv = _extras(items)[5]
+            if sfv.any():                      # anime shading: blend toward heavily smoothed normals on `soft=` materials (clean, painted-looking shadow shapes)
+                ns = _soft_normals(P, F, verts_n)
+                n2 = ns[tri[..., 0]] * b0 + ns[tri[..., 1]] * b1 + ns[tri[..., 2]] * b2
+                sf = sfv[t][..., None]
+                n = n * (1 - sf) + n2 * sf
+                n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-20)
     nv = np.stack((n @ r, n @ u, -(n @ f)), -1)             # view space: x right, y up, z toward the viewer
     base = C[t].astype(np.float32)
     if mode == "toon":
-        C2, YR, GL, SH, GID = _extras(items)
+        C2, YR, GL, SH, GID, _SF = _extras(items)
         wy = P[tri[..., 0], 1] * b0[..., 0] + P[tri[..., 1], 1] * b1[..., 0] + P[tri[..., 2], 1] * b2[..., 0]
         col = toon.shade(base, C2[t], wy, YR[t], GL[t], SH[t], nv)
         img = np.where(hit[..., None], col, img)
         if lw > 0:
             fnw = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
             fnw = (fnw / np.maximum(np.linalg.norm(fnw, axis=1, keepdims=True), 1e-20)).astype(np.float32)
-            img = toon.ink(img, col, hit, zb, GID[t], fnw[t], float(np.linalg.norm(hi - lo)), ss, Hp, lw)
+            img = toon.ink(img, col, hit, zb, GID[t], fnw[t], float(np.linalg.norm(hi - lo)), ss, Hp, lw, no_crease=(_SF[t] > 0.5))
     elif mode == "normal":
         col = nv * 0.5 + 0.5
     else:
@@ -219,6 +229,21 @@ def _vertex_normals(P, F):
     for k in range(3):
         np.add.at(n, F[:, k], fn)
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-20)
+
+
+def _soft_normals(P, F, vn, iters=40):
+    """Vertex normals diffused over the mesh graph (self + 1-ring average, `iters` times): large flat-looking shading shapes."""
+    from scipy import sparse
+    n = len(P)
+    e = np.concatenate((F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]))
+    A = sparse.coo_matrix((np.ones(len(e), np.float32), (e[:, 0], e[:, 1])), shape=(n, n)).tocsr()
+    A = ((A + A.T) > 0).astype(np.float32) + sparse.identity(n, dtype=np.float32, format="csr")
+    M = sparse.diags(1.0 / np.asarray(A.sum(axis=1)).ravel()) @ A
+    ns = vn.astype(np.float32)
+    for _ in range(iters):
+        ns = M @ ns
+        ns /= np.maximum(np.linalg.norm(ns, axis=1, keepdims=True), 1e-12)
+    return ns
 
 
 def _heat(s):

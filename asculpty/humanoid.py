@@ -10,7 +10,7 @@ STYLES = {
     # heads: body height in heads | headmul: head size | width: body width | wexp: how strongly width follows height
     # limb: limb thickness | neck | hipmul: leg length | arm: arm length | foot | eye: eyeball radius (m at head scale 1)
     "real": dict(heads=7.3, headmul=1.00, width=1.00, wexp=1.0, limb=1.00, neck=1.00, hipmul=1.00, arm=1.00, foot=1.00, eye=0.0125),
-    "anime": dict(heads=7.0, headmul=1.00, width=0.90, wexp=1.0, limb=0.80, neck=0.78, hipmul=1.07, arm=1.02, foot=0.85, eye=0.019),
+    "anime": dict(heads=5.9, headmul=1.00, width=0.92, wexp=1.0, limb=0.80, neck=0.88, hipmul=1.07, arm=1.02, foot=1.05, eye=0.0185),
     "chibi": dict(heads=3.0, headmul=1.00, width=1.10, wexp=0.5, limb=1.45, neck=0.55, hipmul=1.00, arm=0.85, foot=1.25, eye=0.024),
 }
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
@@ -38,7 +38,7 @@ def face_minus_z(ch):
     return ch
 
 
-def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apose"):
+def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apose", armangle=None):
     """Return dict(nodes, names, parents, positions, slot_bone, eyes, landmarks, style)."""
     st = STYLES[style]
     H = float(height)
@@ -69,50 +69,67 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     def HY(v):                                      # height above the chin, in head-scale units
         return chin + v * hs
     # ---------------- head: cranium, brow, cheeks, nose, lips, jaw, ears ----------------
-    eye_y = HY(0.118)
+    eye_y = HY(0.110 if style == "anime" else 0.118)
     eye_x, eye_r = 0.034 * hs * (1.15 if style != "real" else 1.0), st["eye"] * hs
-    eye_z = 0.086 * hs
-    add("ell", "head", 0.022 * hs, c=P(0, HY(0.140), -0.014 * hs), r=P(0.077 * hs, 0.093 * hs, 0.101 * hs))              # cranium (deeper at the back)
-    add("ell", "head", 0.030 * hs, c=P(0, HY(0.092), 0.026 * hs), r=P(0.068 * hs, 0.092 * hs, 0.078 * hs))              # face mass
-    add("ell", "head", 0.020 * hs, c=P(0, HY(0.168), 0.040 * hs), r=P(0.060 * hs, 0.040 * hs, 0.060 * hs))              # forehead
-    add("sphere", "head", 0.022 * hs, c=P(0, HY(0.040), 0.054 * hs), r=0.036 * hs)                                      # chin
-    add("sphere", "head", 0.030 * hs, c=P(0.046 * hs, HY(0.062), 0.0), r=0.041 * hs, sym=True)                          # jaw angles
-    add("sphere", "head", 0.020 * hs, c=P(0.050 * hs, eye_y - 0.024 * hs, 0.060 * hs), r=0.024 * hs, sym=True)          # cheekbones
-    brow = 0.6 if anime else 0.8 if chibi else 1.0
-    add("ell", "head", 0.012 * hs, c=P(0.030 * hs, eye_y + 0.030 * hs, 0.066 * hs), r=P(0.032 * hs, 0.0085 * hs * brow, 0.022 * hs), sym=True)   # brow ridge
-    nose = 0.7 if anime else 0.5 if chibi else 1.0
-    add("capsule", "head", 0.014 * hs, a=P(0, eye_y - 0.004 * hs, 0.080 * hs), b=P(0, HY(0.060), 0.094 * hs + 0.004 * hs * nose), ra=0.010 * hs * nose, rb=0.015 * hs * nose)   # bridge
-    add("sphere", "head", 0.010 * hs, c=P(0, HY(0.054), 0.099 * hs + 0.005 * hs * nose), r=0.0125 * hs * nose)          # tip
-    add("sphere", "head", 0.008 * hs, c=P(0.0175 * hs, HY(0.052), 0.088 * hs), r=0.0105 * hs * nose, sym=True)         # nostril wings
-    add("ell", "head", 0.008 * hs, c=P(0, HY(0.0345), 0.093 * hs), r=P(0.026 * hs, 0.0090 * hs, 0.015 * hs))             # upper lip
-    add("ell", "head", 0.008 * hs, c=P(0, HY(0.0205), 0.091 * hs), r=P(0.023 * hs, 0.0105 * hs, 0.0155 * hs))            # lower lip
-    ear = 0.8 if chibi else 1.0
-    add("ell", "head", 0.008 * hs, c=P(0.082 * hs, eye_y - 0.008 * hs, -0.020 * hs), r=P(0.0135 * hs * ear, 0.036 * hs * ear, 0.023 * hs * ear), sym=True)   # ears
-    add("sphere", "head", 0.006 * hs, c=P(0.083 * hs, eye_y - 0.040 * hs, -0.014 * hs), r=0.0095 * hs * ear, sym=True)  # lobes
-    add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.32, eye_r * 1.02, eye_r * 1.25), sym=True)   # almond sockets (lids = their rims)
+    eye_z = (0.071 if style == "anime" else 0.086) * hs
+    if anime:
+        # anime face: tall soft cranium, narrow V-line jaw, small pointed chin, round cheeks, tiny nose and mouth, big eyes seated flush
+        add("ell", "head", 0.026 * hs, c=P(0, HY(0.142), -0.012 * hs), r=P(0.076 * hs, 0.092 * hs, 0.098 * hs))              # cranium
+        add("ell", "head", 0.034 * hs, c=P(0, HY(0.092), 0.026 * hs), r=P(0.063 * hs, 0.082 * hs, 0.066 * hs))              # face mass: narrow and soft
+        add("ell", "head", 0.020 * hs, c=P(0, HY(0.172), 0.036 * hs), r=P(0.060 * hs, 0.040 * hs, 0.058 * hs))              # forehead
+        add("sphere", "head", 0.026 * hs, c=P(0.036 * hs, HY(0.060), 0.044 * hs), r=0.030 * hs, sym=True)                   # soft cheeks
+        add("capsule", "head", 0.030 * hs, a=P(0.052 * hs, HY(0.098), 0.002 * hs), b=P(0.014 * hs, HY(0.030), 0.050 * hs), ra=0.025 * hs, rb=0.016 * hs, sym=True)   # V-line jaw
+        add("sphere", "head", 0.016 * hs, c=P(0, HY(0.025), 0.053 * hs), r=0.016 * hs)                                      # small pointed chin
+        add("capsule", "head", 0.012 * hs, a=P(0, eye_y - 0.010 * hs, 0.080 * hs), b=P(0, HY(0.060), 0.092 * hs), ra=0.0045 * hs, rb=0.007 * hs)   # faint bridge
+        add("sphere", "head", 0.008 * hs, c=P(0, HY(0.056), 0.096 * hs), r=0.0070 * hs)                                      # nose tip (a small button)
+        add("ell", "head", 0.007 * hs, c=P(0, HY(0.0295), 0.088 * hs), r=P(0.013 * hs, 0.0065 * hs, 0.009 * hs))             # mouth bump
+        add("ell", "head", 0.008 * hs, c=P(0.078 * hs, eye_y - 0.004 * hs, -0.018 * hs), r=P(0.010 * hs, 0.028 * hs, 0.018 * hs), sym=True)   # ears
+        add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.28, eye_r * 1.08, eye_r * 1.25), sym=True)   # eye sockets
+    else:
+        add("ell", "head", 0.022 * hs, c=P(0, HY(0.140), -0.014 * hs), r=P(0.077 * hs, 0.093 * hs, 0.101 * hs))              # cranium (deeper at the back)
+        add("ell", "head", 0.030 * hs, c=P(0, HY(0.092), 0.026 * hs), r=P(0.068 * hs, 0.092 * hs, 0.078 * hs))              # face mass
+        add("ell", "head", 0.020 * hs, c=P(0, HY(0.168), 0.040 * hs), r=P(0.060 * hs, 0.040 * hs, 0.060 * hs))              # forehead
+        add("sphere", "head", 0.022 * hs, c=P(0, HY(0.040), 0.054 * hs), r=0.036 * hs)                                      # chin
+        add("sphere", "head", 0.030 * hs, c=P(0.046 * hs, HY(0.062), 0.0), r=0.041 * hs, sym=True)                          # jaw angles
+        add("sphere", "head", 0.020 * hs, c=P(0.050 * hs, eye_y - 0.024 * hs, 0.060 * hs), r=0.024 * hs, sym=True)          # cheekbones
+        brow = 0.6 if anime else 0.8 if chibi else 1.0
+        add("ell", "head", 0.012 * hs, c=P(0.030 * hs, eye_y + 0.030 * hs, 0.066 * hs), r=P(0.032 * hs, 0.0085 * hs * brow, 0.022 * hs), sym=True)   # brow ridge
+        nose = 0.7 if anime else 0.5 if chibi else 1.0
+        add("capsule", "head", 0.014 * hs, a=P(0, eye_y - 0.004 * hs, 0.080 * hs), b=P(0, HY(0.060), 0.094 * hs + 0.004 * hs * nose), ra=0.010 * hs * nose, rb=0.015 * hs * nose)   # bridge
+        add("sphere", "head", 0.010 * hs, c=P(0, HY(0.054), 0.099 * hs + 0.005 * hs * nose), r=0.0125 * hs * nose)          # tip
+        add("sphere", "head", 0.008 * hs, c=P(0.0175 * hs, HY(0.052), 0.088 * hs), r=0.0105 * hs * nose, sym=True)         # nostril wings
+        add("ell", "head", 0.008 * hs, c=P(0, HY(0.0345), 0.093 * hs), r=P(0.026 * hs, 0.0090 * hs, 0.015 * hs))             # upper lip
+        add("ell", "head", 0.008 * hs, c=P(0, HY(0.0205), 0.091 * hs), r=P(0.023 * hs, 0.0105 * hs, 0.0155 * hs))            # lower lip
+        ear = 0.8 if chibi else 1.0
+        add("ell", "head", 0.008 * hs, c=P(0.082 * hs, eye_y - 0.008 * hs, -0.020 * hs), r=P(0.0135 * hs * ear, 0.036 * hs * ear, 0.023 * hs * ear), sym=True)   # ears
+        add("sphere", "head", 0.006 * hs, c=P(0.083 * hs, eye_y - 0.040 * hs, -0.014 * hs), r=0.0095 * hs * ear, sym=True)  # lobes
+        add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.32, eye_r * 1.02, eye_r * 1.25), sym=True)   # almond sockets (lids = their rims)
     # ---------------- neck / shoulder girdle / torso ----------------
     neck_top, neck_bot = chin + 0.035 * hs, min(Y(1.43), chin - 0.01)
     nr = 0.054 * sw * st["neck"] * bw ** 0.4 * (0.92 if fem else 1)
     add("capsule", "neck", 0.025 * hs, a=P(0, neck_top, -0.020 * hs), b=P(0, neck_bot, -0.012), ra=nr * 0.95, rb=nr * 1.12)
-    add("capsule", "neck", 0.012 * hs, a=P(0.020 * hs, HY(0.050), 0.0), b=P(0.020 * hs, neck_bot - 0.01, 0.040 * hs), ra=0.011 * hs, rb=0.014 * hs, sym=True)   # sternocleidomastoid
+    if not anime:
+        add("capsule", "neck", 0.012 * hs, a=P(0.020 * hs, HY(0.050), 0.0), b=P(0.020 * hs, neck_bot - 0.01, 0.040 * hs), ra=0.011 * hs, rb=0.014 * hs, sym=True)   # sternocleidomastoid
     shx = X(0.190) * (0.93 if fem else 1.06 if mal else 1.0)
     cw = X(0.160) * (0.93 if fem else 1.05 if mal else 1.0) * bw ** 0.5
     add("capsule", "chest", 0.045 * hs, a=P(0.025 * hs, neck_bot + 0.03, -0.028 * hs), b=P(shx * 0.90, Y(1.385), -0.012 * hs), ra=nr * 0.62, rb=0.040 * sw, sym=True)   # trapezius slope
-    add("ell", "chest", 0.080 * hs, c=P(0, Y(1.275), 0.0), r=P(cw, Y(0.170), X(0.115) * (0.9 + 0.2 * build)))                               # ribcage
+    add("ell", "chest", 0.080 * hs, c=P(0, Y(1.275), 0.0), r=P(cw, Y(0.170), X(0.115) * (0.9 + 0.2 * build) * (0.88 if anime else 1.0)))                               # ribcage
     add("ell", "chest", 0.060 * hs, c=P(0, Y(1.360), -0.004), r=P(shx * 0.98, Y(0.065), X(0.092)))                                           # shoulder girdle
     pec = 1.0 if mal else 0.75 if not fem else 0.45
     add("ell", "chest", 0.030 * hs, c=P(X(0.078), Y(1.305), X(0.084)), r=P(X(0.076), Y(0.052) * pec ** 0.5, X(0.040) * pec), sym=True)         # pectorals
-    add("capsule", "chest", 0.012 * hs, a=P(0.016 * hs, Y(1.405), X(0.062)), b=P(shx * 0.82, Y(1.397), X(0.044)), ra=0.0105 * sw, rb=0.0105 * sw, sym=True)   # clavicles
-    add("ell", "chest", 0.040 * hs, c=P(X(0.085), Y(1.300), -X(0.080)), r=P(X(0.072), Y(0.075), X(0.034)), sym=True)                          # scapulae
+    if not anime:
+        add("capsule", "chest", 0.012 * hs, a=P(0.016 * hs, Y(1.405), X(0.062)), b=P(shx * 0.82, Y(1.397), X(0.044)), ra=0.0105 * sw, rb=0.0105 * sw, sym=True)   # clavicles
+    if not anime:
+        add("ell", "chest", 0.040 * hs, c=P(X(0.085), Y(1.300), -X(0.080)), r=P(X(0.072), Y(0.075), X(0.034)), sym=True)                          # scapulae
     if fem:
         add("sphere", "chest", 0.04 * hs, c=P(X(0.045), Y(1.25), X(0.085)), r=X(0.052) * (0.9 + 0.3 * build), sym=True)
-    add("ell", "abdomen", 0.090 * hs, c=P(0, Y(1.075), X(0.006)), r=P(X(0.132) * (0.88 if fem else 1) * bw ** 0.5, Y(0.125), X(0.098) * (0.92 + 0.3 * build)))   # waist / belly
+    add("ell", "abdomen", 0.090 * hs, c=P(0, Y(1.075), X(0.006)), r=P(X(0.132) * ((0.82 if anime else 0.88) if fem else 1) * bw ** 0.5, Y(0.125), X(0.098) * (0.92 + 0.3 * build) * (0.80 if anime else 1.0)))   # waist / belly
     hipy = Y(0.90 * st["hipmul"]) if style != "chibi" else Y(0.90)
-    hip_w = X(0.156) * (1.09 if fem else 0.97 if mal else 1.0) * bw ** 0.5
+    hip_w = X(0.156) * ((1.04 if anime else 1.09) if fem else 0.97 if mal else 1.0) * bw ** 0.5
     add("ell", "pelvis", 0.080 * hs, c=P(0, hipy + Y(0.035), -X(0.004)), r=P(hip_w, Y(0.100), X(0.112)))
     add("sphere", "pelvis", 0.060 * hs, c=P(X(0.082), hipy - Y(0.025), -X(0.064)), r=X(0.070) * bw ** 0.4 * (1.08 if fem else 1), sym=True)    # glutes
     # ---------------- arms: deltoid, biceps, elbow, forearm ----------------
-    ang = np.radians({"tpose": 0.0, "apose": 40.0}[pose])
+    ang = np.radians({"tpose": 0.0, "apose": 40.0}[pose] if armangle is None else armangle)
     dA = np.array([np.cos(ang), -np.sin(ang), 0.0])
     up = np.array([np.sin(ang), np.cos(ang), 0.0])
     sh = np.array([shx, Y(1.395), 0.0])
@@ -123,10 +140,12 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     ax_arm = [dA.tolist(), up.tolist(), side.tolist()]
     add("sphere", "shoulder_l", 0.040 * hs, c=(sh + np.array([0.004, -0.006, 0.0])).tolist(), r=r0 * 1.38, sym=True)                           # deltoid cap
     add("capsule", "arm_l", 0.032 * hs, a=sh.tolist(), b=elbow.tolist(), ra=r0 * 1.12, rb=r0 * 0.86, sym=True)
-    add("ell", "arm_l", 0.030 * hs, c=(sh + dA * ua * 0.42 + side * r0 * 0.10).tolist(), r=P(ua * 0.30, r0 * 1.10, r0 * 1.20), ax=ax_arm, sym=True)   # biceps / triceps
+    if not anime:
+        add("ell", "arm_l", 0.030 * hs, c=(sh + dA * ua * 0.42 + side * r0 * 0.10).tolist(), r=P(ua * 0.30, r0 * 1.10, r0 * 1.20), ax=ax_arm, sym=True)   # biceps / triceps
     add("sphere", "arm_l", 0.020 * hs, c=elbow.tolist(), r=r0 * 0.88, sym=True)
     add("capsule", "forearm_l", 0.030 * hs, a=elbow.tolist(), b=wrist.tolist(), ra=r0 * 0.90, rb=r0 * 0.60, sym=True)
-    add("ell", "forearm_l", 0.030 * hs, c=(elbow + dA * fa * 0.24).tolist(), r=P(fa * 0.26, r0 * 0.96, r0 * 1.02), ax=ax_arm, sym=True)        # forearm flexors
+    if not anime:
+        add("ell", "forearm_l", 0.030 * hs, c=(elbow + dA * fa * 0.24).tolist(), r=P(fa * 0.26, r0 * 0.96, r0 * 1.02), ax=ax_arm, sym=True)        # forearm flexors
     # ---------------- hands: palm + thumb + (4 fingers | mitten) ----------------
     hl = 0.190 * sv * st["arm"] ** 0.5 * (1.2 if style == "chibi" else 1) * (sw / sv if style == "chibi" else 1)
     plen, pw, pt = hl * 0.52, hl * 0.46 * L ** 0.25, hl * 0.18 * L ** 0.25
@@ -163,19 +182,23 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     kn = np.array([X(0.096) * lx, Y(0.49 * st["hipmul"]) if style != "chibi" else Y(0.49), 0.012])
     ank_y = max(Y(0.085), 0.075)
     an = np.array([X(0.090) * lx, ank_y, -0.006])
-    rt = 0.0920 * sw * L ** 0.6 * bw ** 0.5 * (0.95 if fem else 1)
+    rt = 0.0920 * sw * L ** 0.6 * bw ** 0.5 * (0.95 if fem else 1) * (1.20 if anime else 1.0)
     thigh_len, shin_len = float(np.linalg.norm(kn - hp)), float(np.linalg.norm(an - kn))
     add("capsule", "thigh_l", 0.045 * hs, a=hp.tolist(), b=kn.tolist(), ra=rt, rb=rt * 0.66, sym=True)
-    add("ell", "thigh_l", 0.040 * hs, c=(hp + (kn - hp) * 0.36 + np.array([0, 0, 0.012])).tolist(), r=P(rt * 1.05, thigh_len * 0.32, rt * 1.08), sym=True)   # quadriceps mass
+    if not anime:
+        add("ell", "thigh_l", 0.040 * hs, c=(hp + (kn - hp) * 0.36 + np.array([0, 0, 0.012])).tolist(), r=P(rt * 1.05, thigh_len * 0.32, rt * 1.08), sym=True)   # quadriceps mass
     add("sphere", "thigh_l", 0.020 * hs, c=kn.tolist(), r=rt * 0.66, sym=True)
     cc = kn + (an - kn) * 0.27 + np.array([0, 0, -0.024])
-    add("ell", "shin_l", 0.040 * hs, c=cc.tolist(), r=P(rt * 0.62, shin_len * 0.24, rt * 0.66), sym=True)                                         # calf
+    if not anime:
+        add("ell", "shin_l", 0.040 * hs, c=cc.tolist(), r=P(rt * 0.62, shin_len * 0.24, rt * 0.66), sym=True)                                         # calf
     fs = sw * st["foot"]
     fl = L ** 0.3
     ank_r = min(rt * 0.46, 0.040 * fs * fl)           # chunky (chibi) legs must not end in a ball wider than the foot
     add("capsule", "shin_l", 0.025 * hs, a=kn.tolist(), b=an.tolist(), ra=rt * 0.62, rb=ank_r, sym=True)
-    add("sphere", "shin_l", 0.015 * hs, c=(an + np.array([ank_r * 0.85, 0.0, 0.0])).tolist(), r=ank_r * 0.58, sym=True)                                 # lateral malleolus
-    add("sphere", "shin_l", 0.015 * hs, c=(an + np.array([-ank_r * 0.85, 0.012, 0.0])).tolist(), r=ank_r * 0.54, sym=True)                              # medial malleolus
+    if not anime:
+        add("sphere", "shin_l", 0.015 * hs, c=(an + np.array([ank_r * 0.85, 0.0, 0.0])).tolist(), r=ank_r * 0.58, sym=True)                                 # lateral malleolus
+    if not anime:
+        add("sphere", "shin_l", 0.015 * hs, c=(an + np.array([-ank_r * 0.85, 0.012, 0.0])).tolist(), r=ank_r * 0.54, sym=True)                              # medial malleolus
     heel = np.array([an[0], 0.042, an[2] - 0.035 * fs])
     toe = np.array([an[0] * 1.08, 0.030, an[2] + 0.19 * fs])
     add("sphere", "foot_l", 0.020 * hs, c=an.tolist(), r=ank_r, sym=True)

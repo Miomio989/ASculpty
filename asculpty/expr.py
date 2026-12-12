@@ -14,7 +14,7 @@ BIN = {ast.Add: np.add, ast.Sub: np.subtract, ast.Mult: np.multiply, ast.Div: np
 CMP = {ast.Lt: np.less, ast.LtE: np.less_equal, ast.Gt: np.greater, ast.GtE: np.greater_equal, ast.Eq: np.equal, ast.NotEq: np.not_equal}
 
 
-def compile_expr(src, variables):
+def compile_expr(src, variables, numeric=False):
     text = re.sub(r"(?<![<>=!])!(?!=)", " not ", src.replace("&&", " and ").replace("||", " or ")).replace("^", "**")
     try:
         tree = ast.parse(text.strip(), mode="eval").body
@@ -56,6 +56,7 @@ def compile_expr(src, variables):
         fail(f"expression '{src}': unsupported syntax ({type(node).__name__})")
 
     def run(**env):
-        return np.broadcast_to(np.asarray(ev(tree, env)), np.shape(next(iter(env.values())))).astype(bool)
+        out = np.broadcast_to(np.asarray(ev(tree, env)), np.shape(next(iter(env.values()))))
+        return out.astype(float) if numeric else out.astype(bool)
 
     return run

@@ -14,7 +14,7 @@ height, scaled with `lw`; deliberately hair-thin): silhouette (outward only, lik
 import numpy as np
 from scipy import ndimage
 
-KEY = np.array([-0.45, 0.60, 0.66])
+KEY = np.array([-0.32, 0.52, 0.80])
 KEY = KEY / np.linalg.norm(KEY)
 RIM_DIR = np.array([0.75, 0.25, -0.45])
 RIM_DIR = RIM_DIR / np.linalg.norm(RIM_DIR)
@@ -63,7 +63,7 @@ def _nb(a, dy, dx, fill):
     return p[1 + dy:1 + dy + a.shape[0], 1 + dx:1 + dx + a.shape[1]]
 
 
-def edge_masks(hit, z, gid, fn, depth_gap, crease_cos=0.74):
+def edge_masks(hit, z, gid, fn, depth_gap, crease_cos=0.74, no_crease=None):
     """Classify edge pixels. Silhouette / depth edges are marked on the FAR side (the line lies outside the nearer form)."""
     zf = np.where(hit, z, 1e9).astype(np.float32)
     sil = np.zeros(hit.shape, bool)
@@ -77,15 +77,18 @@ def edge_masks(hit, z, gid, fn, depth_gap, crease_cos=0.74):
         flat = both & (np.abs(dz) <= depth_gap)
         mat |= flat & (gid != gn)
         cre |= flat & ((fn * _nb(fn, dy, dx, 0.0)).sum(-1) < crease_cos)
-    return {"sil": sil, "depth": dep, "mat": mat, "crease": cre & ~mat}
+    cre = cre & ~mat
+    if no_crease is not None:                       # smooth-shaded (soft=) skin: tessellation creases would only draw noise
+        cre &= ~no_crease
+    return {"sil": sil, "depth": dep, "mat": mat, "crease": cre}
 
 
-def ink(img, col, hit, z, gid, fn, extent, ss, out_h, lw=1.0, tone=0.24):
+def ink(img, col, hit, z, gid, fn, extent, ss, out_h, lw=1.0, tone=0.24, no_crease=None):
     """Composite thin weighted outlines onto `img` (supersampled float32 HxWx3). `col` is the shaded surface colour: the line
     colour is a dark version of the nearest surface colour, never flat black. `extent` = scene size in metres."""
     if lw <= 0:
         return img
-    masks = edge_masks(hit, z, gid, fn, depth_gap=max(0.012, 0.014 * extent))
+    masks = edge_masks(hit, z, gid, fn, depth_gap=max(0.012, 0.014 * extent), no_crease=no_crease)
     unit = lw * max(out_h / 900.0, 0.85) * ss               # supersampled pixels per nominal 1 px line
     cov = np.zeros(hit.shape, np.float32)
     for k, m in masks.items():

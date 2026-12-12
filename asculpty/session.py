@@ -24,7 +24,7 @@ def command(name, undo=True, special=False):
 
 
 def _load_commands():
-    from . import cmds_pipe, cmds_scene  # noqa: F401  (registration side effects)
+    from . import cmds_garment, cmds_pipe, cmds_scene  # noqa: F401  (registration side effects)
 
 
 def error_text(e):
