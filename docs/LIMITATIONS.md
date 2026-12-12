@@ -12,3 +12,6 @@ This iteration delivers a working, tested procedural core and one stylized chara
 - **Performance.** Budgets are enforced geometrically; on-device Android profiling is not performed here.
 
 Treat `review_required` in every report as a mandatory checklist, not a formality.
+- **Faces are stylized blocking, not likenesses.** The generated head has brow ridge, lids, nose, lips, cheekbones, jaw and ears, but it is SDF-blended primitives: expect a mannequin/low-poly-game look, not a sculpted portrait. Expression, teeth/tongue, hair and facial blendshapes are absent; at realtime budgets the face detail is carried mostly by the (APainty) texture. Lips and nostrils are near the resolution limit of the realtime grid.
+- **Realtime hands are mitten + thumb** unless `fingers=1` (CGi default); fingers merge below ~6 mm cells.
+- **Slivers.** Realtime QEM decimation leaves ~8% thin triangles; `check` warns, it does not fix them.

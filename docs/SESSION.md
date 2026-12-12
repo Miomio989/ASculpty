@@ -10,7 +10,7 @@ Interactive sculpting for AI agents: `asculpty session CMD ...` (or `asculpty-se
 - Realtime mode = hard triangle budget (tier or `tris=`): `check` fails the scene when exceeded. `mode cgi` = high budget, 4k textures.
 
 ## Workflow
-1. `gen human name=hero style=real|anime|chibi sex=n|f|m build=0.5 [height= fingers=0|1 pose=apose|tpose tris= cell=]` -> ONE watertight skinned body + separate eyes + rig. Or build props by hand (below).
+1. `gen human name=hero style=real|anime|chibi sex=n|f|m build=0.5 [height= fingers=0|1 pose=apose|tpose tris= cell= facedetail=0.3 polish=3]` -> ONE watertight skinned body + separate eyes + rig. Or build props by hand (below).
 2. `view sheet` (front, 3q, left, back) after every few commands; `view front mode=wire` for topology; `view poses` for deformation; `view mode=weights bone=upper_arm.L`.
 3. Shape: `select` + `move|rot|scale ... sel=@ falloff=R sym=x`, `sculpt`, `smooth`, `deform`. Re-mesh blobs for big changes (`blob`).
 4. Dress: `select hero where="y>0.85 && y<1.3" ; clothe hero sel=@ name=shirt color=#c33 [thick=0 hide=1 offset= smooth=]` (shell inherits skin). Realtime garments: `thick=0 hide=1` (single layer, covered body faces removed).
@@ -28,7 +28,11 @@ Order matters: extrude/inset/subdiv/mirror/delete drop UV+skin (they would be st
 - Rig: `rig show|add NAME at= parent=|map SLOT BONE|clear`, `skin auto [obj] [iters= alpha=]` (region seeds, diffused along the mesh surface, 4 influences), `skin clear`, `pose BONE rot=rx,ry,rz [loc=]` (degrees about rest-pose world axes through the joint), `pose preset=arms_up|reach|elbows|squat|stride|twist|bow`, `pose reset`. Poses are for inspection (`view pose=1`, `view poses`); export stays rest pose.
 - UV/texture: `uv smart [angle=66 margin=0.006]`, `uv layout out=`, `uv info`, `tex uvguide [out=]` (PNG for APainty), `tex assign MATERIAL FILE.png`, `tex apainty script="..."` (runs the APainty CLI).
 - QA: `check [obj] [strict=1 open=1]`: topology (holes, non-manifold, degenerate), budget (triangles, export vertices incl. seams), shells (floating parts), x-symmetry, UV overlap/range, skin influences, slivers. PASS/WARN/FAIL per object + scene budget.
-- Out: `view [front|back|left|right|top|bottom|3q|sheet|turn|poses] [mode=clay|mat|normal|wire|flat|weights|uv size= pose=1 persp=35 out=]`, `export FILE.glb|.obj [objs] [force=1]` (GLB keeps skeleton, materials, embedded textures).
+- Out: `view [front|back|left|right|top|bottom|3q|sheet|turn|poses] [mode=clay|mat|normal|wire|flat|weights|uv size= pose=1 persp=35 focus=head|face|hand|foot|torso|arm|leg|BONE|x,y,z fr=metres out=]`, `export FILE.glb|.obj [objs] [force=1]` (GLB keeps skeleton, materials, embedded textures).
+
+## Inspecting details (do this before calling a character done)
+`view front focus=face` / `view 3q focus=head` / `view front focus=hand` / `view 3q focus=foot` render a close-up of that region at full resolution (`focus=` also takes a rig bone name or `x,y,z`; `fr=` sets the half-size in metres; works with `sheet`). A whole-body view hides ears, lids, lips, fingers and toes.
+`gen human` spends `facedetail` (default 0.30) of the triangle budget on head + hands (they carry the most readable detail per triangle) and the rest on the body; `facedetail=0` is plain uniform decimation. `polish=N` Taubin passes remove voxel stair-stepping before decimation (default 3). The default grid cell adapts so wide poses/fingers never exceed the sampling-grid limit; pass `cell=` to force one.
 
 ## Honest limits
 Triangle meshes (no quad retopology). Blob bodies are uniform-resolution then QEM-decimated: fingers need `fingers=1` and cgi-size cells (>=6 mm). No face-shape sculpting beyond SDF nodes/brushes - refine with `sculpt` and compare views. `check` proves structure, not beauty: always look.

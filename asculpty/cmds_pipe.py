@@ -112,7 +112,7 @@ def _decimate_character(mesh, slots, target, detail):
 def cmd_gen(ctx, a):
     kind = a.pos.pop(0) if a.pos else None
     if kind != "human":
-        fail("gen human [name=hero style=real|anime|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose cell= tris= facedetail=0.3 skin=1 eyes=1 skincolor=#hex replace=1]")
+        fail("gen human [name=hero style=real|anime|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose cell= tris= facedetail=0.3 polish=3 skin=1 eyes=1 skincolor=#hex replace=1]")
     s = ctx.scene
     style = a.enum("style", tuple(character.STYLES), "real")
     cgi = s.mode == "cgi"
@@ -130,6 +130,9 @@ def cmd_gen(ctx, a):
         cell = blobmod.fit_cell(ch["nodes"], cell)
     mesh, slots, _ = blobmod.build(ch["nodes"], cell, name)
     raw = len(mesh.faces)
+    polish = a.int("polish", 3)                      # shrink-free Taubin passes remove marching-cubes voxel stair-stepping before decimation
+    if polish > 0:
+        mesh = tools.smooth(mesh, iters=polish)
     eyes_tris = 2 * 12 * 12 * 2 if do_eyes else 0
     detail = a.num("facedetail", 0.30)              # share of the triangle budget kept for the head and hands (the readable parts)
     if tris and len(mesh.faces) > tris - eyes_tris:

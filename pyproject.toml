@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "asculpty"
-version = "0.4.0"
+version = "0.4.1"
 description = "Agent-first procedural mesh generation, validation, and export"
 readme = "README.md"
 requires-python = ">=3.10"
