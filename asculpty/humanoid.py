@@ -10,7 +10,7 @@ STYLES = {
     # heads: body height in heads | headmul: head size | width: body width | wexp: how strongly width follows height
     # limb: limb thickness | neck | hipmul: leg length | arm: arm length | foot | eye: eyeball radius (m at head scale 1)
     "real": dict(heads=7.3, headmul=1.00, width=1.00, wexp=1.0, limb=1.00, neck=1.00, hipmul=1.00, arm=1.00, foot=1.00, eye=0.0125),
-    "anime": dict(heads=5.9, headmul=1.00, width=0.92, wexp=1.0, limb=0.86, neck=0.88, hipmul=1.07, arm=0.98, foot=1.05, eye=0.0185),
+    "anime": dict(heads=5.9, headmul=1.00, width=0.92, wexp=1.0, limb=0.95, neck=0.88, hipmul=1.07, arm=0.98, foot=1.05, eye=0.0205),
     "chibi": dict(heads=3.0, headmul=1.00, width=1.10, wexp=0.5, limb=1.45, neck=0.55, hipmul=1.00, arm=0.85, foot=1.25, eye=0.024),
 }
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
@@ -70,7 +70,7 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
         return chin + v * hs
     # ---------------- head: cranium, brow, cheeks, nose, lips, jaw, ears ----------------
     eye_y = HY(0.110 if style == "anime" else 0.118)
-    eye_x, eye_r = 0.034 * hs * (1.15 if style != "real" else 1.0), st["eye"] * hs
+    eye_x, eye_r = 0.034 * hs * (1.22 if anime else 1.15 if style != "real" else 1.0), st["eye"] * hs
     eye_z = (0.064 if style == "anime" else 0.086) * hs
     if anime:
         # anime face: tall soft cranium, narrow V-line jaw, small pointed chin, round cheeks, tiny nose and mouth, big eyes seated flush
@@ -84,7 +84,7 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
         add("sphere", "head", 0.008 * hs, c=P(0, HY(0.056), 0.096 * hs), r=0.0070 * hs)                                      # nose tip (a small button)
         add("ell", "head", 0.007 * hs, c=P(0, HY(0.0295), 0.088 * hs), r=P(0.013 * hs, 0.0065 * hs, 0.009 * hs))             # mouth bump
         add("ell", "head", 0.008 * hs, c=P(0.078 * hs, eye_y - 0.004 * hs, -0.018 * hs), r=P(0.010 * hs, 0.028 * hs, 0.018 * hs), sym=True)   # ears
-        add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.30, eye_r * 0.82, eye_r * 1.25), sym=True)   # almond sockets: lids cover top/bottom of the eye
+        add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.20, eye_r * 1.02, eye_r * 1.25), sym=True)   # tall anime sockets: the lid line is painted on the rim
     else:
         add("ell", "head", 0.022 * hs, c=P(0, HY(0.140), -0.014 * hs), r=P(0.077 * hs, 0.093 * hs, 0.101 * hs))              # cranium (deeper at the back)
         add("ell", "head", 0.030 * hs, c=P(0, HY(0.092), 0.026 * hs), r=P(0.068 * hs, 0.092 * hs, 0.078 * hs))              # face mass
@@ -154,12 +154,12 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     add("ell", "hand_l", 0.012 * hs, c=(wrist + dA * plen * 0.50).tolist(), r=P(plen * 0.58, pt, pw * 0.5), ax=ax_arm, sym=True)
     base = wrist + dA * plen * 0.92
     finger_pts = {}
-    fr = pw * 0.105
+    fr = pw * 0.105 * (1.30 if anime else 1.0)      # anime fingers: chunkier so they survive the marching-cubes grid
     if fingers:
         lens = [1.0, 1.05, 0.97, 0.78]
         for i, name in enumerate(FINGERS[1:]):
             p0 = base + side * pw * (0.36 - 0.24 * i)
-            d, pts = dA.copy(), [p0]
+            d, pts = (_unit(dA + side * 0.10 * (1.5 - i)) if anime else dA.copy()), [p0]     # anime: fingers fan out a little
             for j, seg in enumerate((0.26, 0.15, 0.11)):
                 d = _unit(d - up * 0.22 * (j + 1) / 3)
                 pts.append(pts[-1] + d * hl * seg * lens[i] * 0.95)
@@ -191,8 +191,8 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
         add("ell", "thigh_l", 0.040 * hs, c=(hp + (kn - hp) * 0.36 + np.array([0, 0, 0.012])).tolist(), r=P(rt * 1.05, thigh_len * 0.32, rt * 1.08), sym=True)   # quadriceps mass
     add("sphere", "thigh_l", 0.020 * hs, c=kn.tolist(), r=rt * 0.66, sym=True)
     cc = kn + (an - kn) * 0.27 + np.array([0, 0, -0.024])
-    if not anime:
-        add("ell", "shin_l", 0.040 * hs, c=cc.tolist(), r=P(rt * 0.62, shin_len * 0.24, rt * 0.66), sym=True)                                         # calf
+    cs = 0.80 if anime else 1.0                       # anime: a soft calf, not a bodybuilder's
+    add("ell", "shin_l", 0.040 * hs, c=cc.tolist(), r=P(rt * 0.62 * cs, shin_len * 0.24 * cs, rt * 0.66 * cs), sym=True)                              # calf
     fs = sw * st["foot"]
     fl = L ** 0.3
     ank_r = min(rt * 0.46, 0.040 * fs * fl)           # chunky (chibi) legs must not end in a ball wider than the foot

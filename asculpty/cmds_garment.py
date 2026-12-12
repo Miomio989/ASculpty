@@ -58,7 +58,7 @@ def _two(a, key, default):
 
 @command("skirt")
 def cmd_skirt(ctx, a):
-    """skirt name= y0= y1= top=rx,rz hem=rx,rz [at=cx,cz curve=1 folds=N amp=0.05 scallops=N scamp=0.02 fit=OBJ fitslots=a,b pad=0.008
+    """skirt name= y0= y1= top=rx,rz hem=rx,rz [at=cx,cz curve=1 folds=N amp=0.05 scallops=N scamp=0.02 fit=OBJ[,OBJ] fitslots=a,b pad=0.008 arc=a0,a1 (degrees, front=270: an open wrap such as an apron)
     seg=192 rings=30 thick=0.003 mat= color=]: a flared cloth ring (waist y0 -> hem y1), pushed outside the fitted body hull."""
     name = a.str("name", "skirt")
     y0, y1 = a.num("y0"), a.num("y1")
@@ -69,20 +69,24 @@ def cmd_skirt(ctx, a):
         fail("skirt needs top=rx,rz and hem=rx,rz (ellipse radii in metres)")
     centre = a.vec("at", 2, [0.0, 0.0])
     pts = None
-    fit = a.str("fit")
-    if fit:
-        if fit not in ctx.scene.objs:
-            fail(f"skirt fit: no object '{fit}'")
-        fo = ctx.scene.objs[fit]
-        pts = fo.mesh.positions.astype(np.float64)
+    fits = a.list("fit", None)
+    if fits:
+        parts = []
         sl = a.list("fitslots", None)
-        if sl:
-            fs = ctx.face_slots(fo)
-            ok = np.isin(fs, [fo.slots.index(s) for s in sl if s in fo.slots])
-            pts = fo.mesh.positions[np.unique(fo.mesh.faces[ok])].astype(np.float64)
+        for fit in fits:
+            if fit not in ctx.scene.objs:
+                fail(f"skirt fit: no object '{fit}'")
+            fo = ctx.scene.objs[fit]
+            p = fo.mesh.positions.astype(np.float64)
+            use = [fo.slots.index(s) for s in (sl or []) if s in fo.slots]
+            if use:                                                # fitslots only narrow objects that actually have those slots (a skirt worn over the body is used whole)
+                ok = np.isin(ctx.face_slots(fo), use)
+                p = fo.mesh.positions[np.unique(fo.mesh.faces[ok])].astype(np.float64)
+            parts.append(p)
+        pts = np.concatenate(parts)
     m = garment.skirt(y0, y1, top, hem, centre, seg=a.int("seg", 192), rings=a.int("rings", 30), curve=a.num("curve", 1.0),
                       folds=a.int("folds", 0), amp=a.num("amp", 0.0), fold_pow=a.num("foldpow", 1.2), phase=a.num("phase", 0.0),
-                      scallops=a.int("scallops", 0), sc_amp=a.num("scamp", 0.0), fit_points=pts, pad=a.num("pad", 0.008), name=name)
+                      scallops=a.int("scallops", 0), sc_amp=a.num("scamp", 0.0), fit_points=pts, pad=a.num("pad", 0.008), name=name, arc=a.vec("arc", 2, None))
     th = a.num("thick", 0.003)
     if th > 0:
         m = tools.solidify(m, th, -1.0)

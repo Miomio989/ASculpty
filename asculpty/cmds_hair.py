@@ -1,0 +1,108 @@
+"""Commands: `lock` (tapered curved hair lock / braid / tail as SDF capsules) and `face` (anime face paint from generator landmarks)."""
+import numpy as np
+
+from . import blob as blobmod
+from .args import Args, fail
+from .session import command
+
+
+def _spline(pts, n):
+    """n+1 points along a natural cubic spline through `pts` (chord-length parameter); 2 points -> a straight line."""
+    from scipy.interpolate import CubicSpline
+    pts = np.asarray(pts, float)
+    d = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+    if d[-1] <= 1e-9:
+        fail("lock: all points coincide")
+    t = np.linspace(0.0, d[-1], n + 1)
+    if len(pts) == 2:
+        return pts[0] + (pts[1] - pts[0]) * (t / d[-1])[:, None]
+    return CubicSpline(d, pts, bc_type="natural")(t)
+
+
+@command("lock")
+def cmd_lock(ctx, a):
+    """lock BLOB pts="x,y,z x,y,z ..." r=r0,r1,.. [k=0.008 seg=10 sym=x tag=hair op=add]: one smooth tapered tube swept along a spline,
+    added to a blob as a chain of capsules (radii are interpolated along its length). Hair locks, bangs, braids, tails, tentacles."""
+    name = a.pos.pop(0) if a.pos else fail('lock BLOB pts="x,y,z x,y,z ..." r=r0,r1,.. [k= seg= sym=x tag= op=]')
+    B = ctx.scene.blobs
+    if name not in B:
+        fail(f"no blob '{name}' (blobs: {' '.join(B) or 'none'}); create it with `blob new {name}`")
+    raw = a.str("pts")
+    if not raw:
+        fail('lock needs pts="x,y,z x,y,z ..." (>= 2 points)')
+    try:
+        pts = np.array([[float(v) for v in t.split(",")] for t in raw.split()])
+    except ValueError:
+        fail('lock pts must look like "x,y,z x,y,z ..."')
+    if pts.ndim != 2 or pts.shape[1] != 3 or len(pts) < 2:
+        fail("lock pts need >= 2 points as x,y,z")
+    radii = np.asarray(a.vec("r", 0, None, False), float)
+    seg, k, tag, op = max(2, a.int("seg", 10)), a.num("k", 0.008), a.str("tag", "hair"), a.enum("op", ("add", "sub"), "add")
+    path = _spline(pts, seg)
+    rr = np.interp(np.linspace(0, 1, seg + 1), np.linspace(0, 1, len(radii)), radii) if len(radii) > 1 else np.full(seg + 1, radii[0])
+    sym = a.str("sym") == "x"
+    for i in range(seg):
+        n = {"t": "capsule", "op": op, "k": float(k), "tag": tag, "a": path[i].tolist(), "b": path[i + 1].tolist(),
+             "ra": float(rr[i]), "rb": float(rr[i + 1])}
+        if sym:
+            n["sym"] = "x"
+        blobmod.validate(n)
+        B[name]["nodes"].append(n)
+    ctx.say(f"lock -> blob {name}: +{seg} capsules ({len(B[name]['nodes'])} nodes), length {np.linalg.norm(np.diff(path, axis=0), axis=1).sum():.3f} m")
+
+
+def _stroke(ctx, name, on, pts, r, mat, sym=True, lift=0.0006, replace=True):
+    from .cmds_garment import cmd_stroke
+    toks = ["stroke", f"name={name}", f"on={','.join(on)}", "pts=" + " ".join(f"{x:.5f},{y:.5f}" for x, y in pts),
+            "r=" + ",".join(f"{v:.5f}" for v in r), f"mat={mat}", f"lift={lift}", f"replace={int(replace)}"]
+    if sym:
+        toks.append("sym=x")
+    cmd_stroke(ctx, Args(toks))
+
+
+@command("face")
+def cmd_face(ctx, a):
+    """face BODY [eyes=OBJ lashw=1 browh=1 smile=1 blush=1 replace=1 lash=MAT brow=MAT mouth=MAT blushmat=MAT nose=MAT]: anime face paint placed from the
+    generator's own eye landmarks (never hand-guessed coordinates): upper lid line with outer flick, soft lower lid, brows, tiny nose
+    tick, small mouth, blush hatching. Strokes are projected onto BODY and its eyeballs (default BODY_eyes)."""
+    body = a.pos.pop(0) if a.pos else fail("face BODY   (a body made by `gen human`)")
+    fc = ctx.scene.blobs.get(body, {}).get("face")
+    if not fc:
+        fail(f"face: '{body}' has no face landmarks (use a body made by `gen human`)")
+    eyes = a.str("eyes", f"{body}_eyes")
+    on = [body] + ([eyes] if eyes in ctx.scene.objs else [])
+    ex, ey, er, chin, hs = fc["ex"], fc["ey"], fc["er"], fc["chin"], fc["hs"]
+    lw, bh, sm = a.num("lashw", 1.0), a.num("browh", 1.0), a.num("smile", 1.0)
+    rep = a.bool("replace", True)
+    mats = {"lash": a.str("lash", "lash"), "brow": a.str("brow", "brow"), "mouth": a.str("mouth", "mouth"), "blush": a.str("blushmat", "blush"),
+            "nose": a.str("nose", "nose")}
+    for key, col in (("lash", "#2a2028"), ("brow", "#8a6a3a"), ("mouth", "#c76b78"), ("blush", "#f49aa0"), ("nose", "#d9948c")):
+        if mats[key] not in ctx.scene.mats:
+            ctx.material(mats[key], color=_col(col))
+    # upper lid: an arc hugging the eyeball (inner corner -> top -> outer corner), thick at the top, ending in a thin outward flick
+    R = 1.04 * er
+    ang = np.radians([196, 168, 138, 108, 78, 50, 26])
+    lid = [(ex + R * np.cos(t), ey + 0.94 * R * np.sin(t) - 0.02 * er) for t in ang]
+    lid += [(ex + 1.28 * er, ey + 0.06 * er), (ex + 1.52 * er, ey + 0.20 * er)]
+    lr = np.array([0.04, 0.08, 0.115, 0.13, 0.125, 0.10, 0.07, 0.04, 0.015]) * er * lw
+    _stroke(ctx, "face_lash", on, lid, lr, mats["lash"], replace=rep)
+    low = [(ex + 0.98 * er * np.cos(t), ey + 0.94 * er * np.sin(t)) for t in np.radians([205, 235, 270, 305, 335])]
+    _stroke(ctx, "face_lower", on, low, [0.010 * er * lw] * 5, mats["lash"], replace=rep)
+    brow = [(ex - 0.85 * er, ey + 1.95 * er * bh), (ex + 0.30 * er, ey + 2.22 * er * bh), (ex + 1.35 * er, ey + 1.90 * er * bh)]
+    _stroke(ctx, "face_brow", on, brow, np.array([0.04, 0.08, 0.04]) * er, mats["brow"], replace=rep)
+    ny = chin + 0.052 * hs
+    _stroke(ctx, "face_nose", on, [(-0.0045 * hs, ny + 0.0016 * hs), (0.0, ny - 0.0018 * hs), (0.0045 * hs, ny + 0.0006 * hs)], [0.0004 * hs, 0.0006 * hs, 0.0004 * hs],
+            mats["nose"], sym=False, lift=0.0004, replace=rep)
+    my = chin + 0.0295 * hs
+    _stroke(ctx, "face_mouth", on, [(-0.012 * hs, my + 0.0020 * hs * sm), (0.0, my - 0.0016 * hs * sm), (0.012 * hs, my + 0.0020 * hs * sm)],
+            [0.0005 * hs, 0.0008 * hs, 0.0005 * hs], mats["mouth"], sym=False, lift=0.0004, replace=rep)
+    if a.bool("blush", True):
+        for i in range(3):
+            x0 = ex - 0.45 * er + i * 0.55 * er
+            _stroke(ctx, f"face_blush{i}", on, [(x0, ey - 1.45 * er), (x0 - 0.16 * er, ey - 1.85 * er)], [0.032 * er, 0.032 * er], mats["blush"], lift=0.0004, replace=rep)
+    ctx.say(f"face: lid/brow/nose/mouth/blush strokes placed from eye landmarks (eye r={er * 1000:.1f} mm at x=\u00b1{ex:.3f}, y={ey:.3f})")
+
+
+def _col(hexs):
+    from .ctx import parse_color
+    return parse_color(hexs)

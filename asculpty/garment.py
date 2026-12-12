@@ -58,9 +58,17 @@ def iso_split(mesh, f, eps=1e-9):
     return out, np.concatenate((side_keep, side_new))
 
 
-def _smooth_circ(a, passes, axis):
+def _smooth_circ(a, passes, axis, wrap=True):
     for _ in range(passes):
-        a = (np.roll(a, 1, axis) + 2 * a + np.roll(a, -1, axis)) / 4.0
+        if wrap:
+            a = (np.roll(a, 1, axis) + 2 * a + np.roll(a, -1, axis)) / 4.0
+        else:                                                               # open arc: edge-padded, the two ends do not bleed into each other
+            pad = [(0, 0)] * a.ndim
+            pad[axis] = (1, 1)
+            p = np.pad(a, pad, mode="edge")
+            n = a.shape[axis]
+            sl = lambda s: tuple(slice(s, s + n) if i == axis else slice(None) for i in range(a.ndim))  # noqa: E731
+            a = (p[sl(0)] + 2 * a + p[sl(2)]) / 4.0
     return a
 
 
@@ -83,13 +91,14 @@ def hull_radius(points, cy, band, centre, bins=72):
 
 
 def skirt(y0, y1, top, hem, centre=(0.0, 0.0), seg=192, rings=30, curve=1.0, folds=0, amp=0.0, fold_pow=1.2, phase=0.0,
-          scallops=0, sc_amp=0.0, fit_points=None, pad=0.008, fit_band=0.012, name="skirt"):
+          scallops=0, sc_amp=0.0, fit_points=None, pad=0.008, fit_band=0.012, name="skirt", arc=None):
     """Open cloth ring from height y0 (waist) down to y1 (hem). top/hem = (rx, rz) ellipse radii; `curve` shapes the flare
     (<1 bell, >1 tight then flaring); folds/amp = radial wave count / relative depth growing toward the hem; scallops/sc_amp = hem
     lift (metres). fit_points: (n,3) body vertices; every ring is pushed outside their hull (+pad) so the cloth never cuts the body."""
     if rings < 2 or seg < 8:
         raise SculptError("BAD_ARGS", "skirt needs rings>=2 and seg>=8")
-    th = np.linspace(0, 2 * np.pi, seg, endpoint=False)
+    full = arc is None or abs(arc[1] - arc[0]) >= 360.0 - 1e-6
+    th = np.linspace(0, 2 * np.pi, seg, endpoint=False) if full else np.radians(np.linspace(arc[0], arc[1], seg))     # arc: degrees about Y (x=cos, z=sin; the front is 270)
     v = np.linspace(0, 1, rings + 1)
     TH, V = np.meshgrid(th, v)                                                # (rings+1, seg)
     s = V ** curve
@@ -106,7 +115,7 @@ def skirt(y0, y1, top, hem, centre=(0.0, 0.0), seg=192, rings=30, curve=1.0, fol
             if hr.max() <= 0:
                 continue
             r[i] = np.maximum(r[i], np.interp(TH[i], ang, hr, period=2 * np.pi) + pad)
-        r = _smooth_circ(r, 2, 1)
+        r = _smooth_circ(r, 2, 1, wrap=full)
     if folds and amp:
         r = r * (1 + amp * (V ** fold_pow) * np.cos(folds * TH + phase))
     X = centre[0] + r * np.cos(TH)
@@ -114,7 +123,10 @@ def skirt(y0, y1, top, hem, centre=(0.0, 0.0), seg=192, rings=30, curve=1.0, fol
     P = np.stack((X, Y, Z), -1).reshape(-1, 3)
     idx = np.arange((rings + 1) * seg).reshape(rings + 1, seg)
     a, b = idx[:-1], idx[1:]
-    a2, b2 = np.roll(a, -1, 1), np.roll(b, -1, 1)
+    if full:
+        a2, b2 = np.roll(a, -1, 1), np.roll(b, -1, 1)
+    else:
+        a, b, a2, b2 = a[:, :-1], b[:, :-1], idx[:-1][:, 1:], idx[1:][:, 1:]
     F = np.concatenate((np.stack((a, b, b2), -1).reshape(-1, 3), np.stack((a, b2, a2), -1).reshape(-1, 3)))
     m = Mesh(P, F, name=name)
     c0 = m.positions[F[0]].astype(np.float64).mean(axis=0)

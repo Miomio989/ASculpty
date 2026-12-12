@@ -83,7 +83,7 @@ def cmd_blob(ctx, a):
 # ---------------------------------------------------------------- character generator
 def _eye_res(ctx, style):
     """Eyeball tessellation: fine discs for CGi anime/chibi, the legacy 12x12 everywhere else (realtime budgets are tight)."""
-    return (36, 48) if ctx.scene.mode == "cgi" and style != "real" else (12, 12)
+    return (72, 96) if ctx.scene.mode == "cgi" and style == "anime" else (36, 48) if ctx.scene.mode == "cgi" and style != "real" else (12, 12)
 
 
 def _eyes(ctx, name, eyes, style, skinned):
@@ -103,8 +103,8 @@ def _eyes(ctx, name, eyes, style, skinned):
     cF /= np.maximum(np.linalg.norm(cF, axis=1, keepdims=True), 1e-9)
     ang = np.degrees(np.arccos(np.clip(-cF[:, 2], -1, 1)))                           # angle from the gaze axis
     step = 180.0 / rings
-    iris_a = {"real": 31.0, "anime": 43.0, "chibi": 42.0}.get(style, 40.0)
-    pupil_a = {"real": 12.0, "anime": 17.0, "chibi": 18.0}.get(style, 15.0)
+    iris_a = {"real": 31.0, "anime": 66.0, "chibi": 52.0}.get(style, 40.0)
+    pupil_a = {"real": 12.0, "anime": 21.0, "chibi": 20.0}.get(style, 15.0)
     iris_a, pupil_a = round(iris_a / step) * step + 1e-6, round(pupil_a / step) * step + 1e-6       # zone borders on ring borders: clean discs
     hi1, hi2 = np.array([0.34, 0.40, -1.0]), np.array([-0.30, -0.34, -1.0])
     hi1, hi2 = hi1 / np.linalg.norm(hi1), hi2 / np.linalg.norm(hi2)
@@ -113,7 +113,8 @@ def _eyes(ctx, name, eyes, style, skinned):
         d = cF * [sg, 1, 1]
         slot = np.where(ang < pupil_a, 2, np.where(ang < iris_a - 5.0, 1, np.where(ang < iris_a, 3, 0)))
         if style != "real":
-            slot = np.where((d @ hi1 > np.cos(np.radians(9.0))) | (d @ hi2 > np.cos(np.radians(4.5))), 4, slot)
+            hk = 1.15 if style == "anime" else 1.0
+            slot = np.where((d @ hi1 > np.cos(np.radians(9.0 * hk))) | (d @ hi2 > np.cos(np.radians(4.5 * hk))), 4, slot)
         parts.append(Mesh(Pm * [sg, 1, 1] + [sg * cx, cy, cz], F if sg > 0 else F[:, ::-1], material_ids=slot, name=name))
     mesh = parts[0].merged(parts[1])
     iris = "#3b6e8f" if style != "anime" else "#2fa3c7"
@@ -170,7 +171,8 @@ def cmd_gen(ctx, a):
         mesh = _decimate_character(mesh, slots, target, detail)
     ctx.material("skin", color=skin_col, roughness=0.65)
     o = ctx.add(name, mesh, slots, {sl: "skin" for sl in slots}, replace=replace)
-    s.blobs[name] = {"nodes": ch["nodes"], "cell": cell}
+    lm = ch["landmarks"]
+    s.blobs[name] = {"nodes": ch["nodes"], "cell": cell, "face": {"ex": abs(ch["eyes"]["center"][0]), "ey": ch["eyes"]["center"][1], "er": ch["eyes"]["radius"], "chin": lm["chin"], "hs": lm["head"] / 0.23}}
     s.rig = {"names": ch["names"], "parents": ch["parents"], "positions": ch["positions"], "slot_bone": ch["slot_bone"]}
     s.pose = {}
     skel = s.skeleton()
@@ -500,9 +502,12 @@ def cmd_view(ctx, a):
         ims = [render.render(items, _ang(v), size, mode, persp=persp, bounds=bnds, **toon_kw) for v in names]
         if a.has("inset"):                              # append a close-up panel (face/hand/...) to the sheet
             fb = _focus_bounds(ctx, items, a.str("inset"), a.num("fr", 0.0))
-            ims.append(render.render(items, render.VIEWS["3q"], size, mode, persp=persp, bounds=fb, **toon_kw))
+            iv = a.str("iview", "front" if a.str("inset") in ("face", "head") else "3q")
+            if iv not in render.VIEWS:
+                fail(f"view iview={iv}: use {'|'.join(render.VIEWS)}")
+            ims.append(render.render(items, render.VIEWS[iv], size, mode, persp=persp, bounds=fb, **toon_kw))
             from PIL import ImageDraw
-            ImageDraw.Draw(ims[-1]).text((8, 6), a.str("inset"), fill=(30, 30, 40))
+            ImageDraw.Draw(ims[-1]).text((8, 6), a.str("ilabel", a.str("inset")), fill=(30, 30, 40))
         img = render.sheet(ims)
     else:
         if which not in render.VIEWS and not which.startswith("az"):
