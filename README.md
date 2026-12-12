@@ -1,5 +1,6 @@
 ## Changelog
 
+- **0.3.0** - Agent CLI (`asculpty`, persistent project with undo/redo, batch scripts, typo-safe atomic commands) on top of the core: modeling tools (soft-falloff transforms with symmetry, selections, extrude/inset, Loop subdivision, Taubin smooth, mirror, deformers, sculpt brushes, clothing shells), SDF blobs and a procedural humanoid generator (real/anime/chibi, one watertight skinned shell, seated eyes), topology-aware auto-skinning with stress-pose previews, smart UV unwrap, software renderer (sheets, weights, UV checker), extended checks; fixed material transfer in `simplify` and glTF forward axis (+Z).
 - **0.2.0** — Began the executable Python core: explicit real-time/CGi resource profiles, continuous lofts and smooth implicit surfaces, topology and skin validation, budget-aware simplification, embedded-texture GLB and OBJ/MTL export, and regression tests.
 
 - **0.1.0** - ...

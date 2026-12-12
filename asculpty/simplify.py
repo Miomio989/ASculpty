@@ -22,11 +22,13 @@ def simplify(mesh: Mesh, target: int, budget=None, skeleton: Skeleton | None = N
         raise SculptError("SIMPLIFICATION_FAILED", "Edge collapse changed surface validity",
                           "Increase the triangle budget or simplify the source; unsafe output was not exported")
     centers = source.positions[source.faces].mean(axis=1)
-    _, nearest = cKDTree(centers).query(result.positions, workers=-1)
+    tree = cKDTree(centers)
+    _, nearest = tree.query(result.positions, workers=-1)
     triangles = source.positions[source.faces[nearest]]
     changes = {}
-    if source.material_ids is not None:
-        changes["material_ids"] = source.material_ids[nearest]
+    if source.material_ids is not None:        # per FACE: nearest source face to each result face centre
+        _, face_nearest = tree.query(result.positions[result.faces].mean(axis=1), workers=-1)
+        changes["material_ids"] = source.material_ids[face_nearest]
     if source.uv is not None:
         uv = _barycentric(result.positions, triangles)
         vertex_uv = np.einsum("fci,fc->fi", source.uv[nearest], uv).astype(np.float32)

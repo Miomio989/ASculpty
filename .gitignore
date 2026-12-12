@@ -9,6 +9,7 @@ build/
 dist/
 out/
 .asculpty/
+.asculpty-session/
 .apainty/
 *.blend1
 node_modules/

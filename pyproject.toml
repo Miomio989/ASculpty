@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "asculpty"
-version = "0.2.0"
+version = "0.3.0"
 description = "Agent-first procedural mesh generation, validation, and export"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {file = "LICENSE"}
-dependencies = ["numpy>=1.24", "scikit-image>=0.22", "Pillow>=10", "fast-simplification>=0.1.9"]
+dependencies = ["numpy>=1.24", "scipy>=1.10", "scikit-image>=0.22", "Pillow>=10", "fast-simplification>=0.1.9"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "trimesh>=4", "ruff>=0.9"]

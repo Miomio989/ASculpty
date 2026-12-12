@@ -53,7 +53,7 @@ def texture_bytes(material: Material, root: Path, limit: int) -> bytes | None:
 
 class GLTF:
     def __init__(self):
-        self.document = {"asset": {"version": "2.0", "generator": "ASculpty 0.2.0"},
+        self.document = {"asset": {"version": "2.0", "generator": "ASculpty 0.3.0"},
                          "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [],
                          "materials": [], "accessors": [], "bufferViews": [], "buffers": []}
         self.buffer = bytearray()
@@ -159,7 +159,7 @@ class GLTF:
 
 
 def obj_bytes(parts: list[Mesh], materials: list[Material]) -> tuple[bytes, bytes]:
-    obj = ["# ASculpty 0.2.0 | meters | Y up | -Z forward", "mtllib model.mtl"]
+    obj = ["# ASculpty 0.3.0 | meters | Y up | +Z forward", "mtllib model.mtl"]
     mtl = ["# ASculpty metallic/roughness material library"]
     names = []
     for i, material in enumerate(materials):
@@ -210,7 +210,7 @@ def export(parts: list[Mesh], materials: list[Material], path: Path, skeleton: S
         atomic_bytes(path, obj)
         return [path, mtl_path]
     builder = GLTF()
-    builder.document["asset"]["extras"] = {"mode": mode, "units": "meters", "up": "+Y", "forward": "-Z"}
+    builder.document["asset"]["extras"] = {"mode": mode, "units": "meters", "up": "+Y", "forward": "+Z"}
     material_ids, textures = [], []
     for material in materials:
         texture = texture_bytes(material, texture_root or path.parent, texture_limit)

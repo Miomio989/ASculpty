@@ -1,0 +1,459 @@
+"""Commands: SDF blobs, character generator, rigging/skinning/posing, UV, QA checks, views, export, textures."""
+import shutil
+import subprocess
+from pathlib import Path
+
+import numpy as np
+from scipy.spatial import cKDTree
+
+from . import blob as blobmod
+from . import humanoid as character
+from . import render, tools, uvtools
+from . import skinning as rig
+from .args import fail
+from .session import command
+from .ctx import hex_rgb, parse_color
+from .errors import SculptError
+from .export import export as core_export
+from .materials import Material
+from .mesh import Mesh, Skeleton
+from .operations import lathe, rotation_matrix
+from .profiles import Budget
+from .simplify import simplify as core_simplify
+from .validation import audit
+
+
+# ---------------------------------------------------------------- blobs
+@command("blob")
+def cmd_blob(ctx, a):
+    sub = a.pos.pop(0) if a.pos else None
+    B = ctx.scene.blobs
+    if sub == "list":
+        for k, b in B.items():
+            ctx.say(f"{k}: {len(b['nodes'])} nodes" + "".join(f"\n  {i}. {n['op']} {n['t']} tag={n.get('tag')} k={n['k']}" for i, n in enumerate(b["nodes"])))
+        return
+    if sub not in ("new", "add", "mesh", "del", "clear"):
+        fail("blob new NAME | blob add NAME sphere|ell|capsule|box ... | blob mesh NAME [cell= tris=] | blob list | blob del NAME | blob clear NAME")
+    name = a.pos.pop(0) if a.pos else fail("blob needs a NAME")
+    if sub == "new":
+        B[name] = {"nodes": [], "cell": 0.015}
+        ctx.say(f"blob {name} created")
+    elif name not in B:
+        fail(f"no blob '{name}' (blobs: {' '.join(B) or 'none'})")
+    elif sub == "del":
+        del B[name]
+    elif sub == "clear":
+        B[name]["nodes"] = []
+    elif sub == "add":
+        t = a.pos.pop(0) if a.pos else fail("blob add NAME sphere|ell|capsule|box ...")
+        n = {"t": t, "op": a.enum("op", ("add", "sub"), "add"), "k": a.num("k", 0.0), "tag": a.str("tag", "body")}
+        if a.str("sym"):
+            n["sym"] = a.enum("sym", ("x",), "x")
+        if t == "sphere":
+            n.update(c=a.vec("c", 3, None, False), r=a.num("r"))
+        elif t == "ell":
+            n.update(c=a.vec("c", 3, None, False), r=a.vec("r", 3, None))
+        elif t == "capsule":
+            n.update(a=a.vec("a", 3, None, False), b=a.vec("b", 3, None, False), ra=a.num("ra|r"), rb=a.num("rb", a.num("ra|r")))
+        elif t == "box":
+            n.update(c=a.vec("c", 3, None, False), h=a.vec("h", 3, None), round=a.num("round", 0.0))
+        else:
+            fail("blob node type must be sphere|ell|capsule|box")
+        blobmod.validate(n)
+        B[name]["nodes"].append(n)
+        ctx.say(f"blob {name}: {len(B[name]['nodes'])} nodes")
+    elif sub == "mesh":
+        cell, tris, out = a.num("cell", B[name].get("cell", 0.015)), a.int("tris"), a.str("name", name)
+        mesh, slots, info = blobmod.build(B[name]["nodes"], cell, out)
+        if tris and len(mesh.faces) > tris:
+            mesh = core_simplify(mesh, tris)
+        o = ctx.add(out, mesh, slots, {s: "default" for s in slots}, replace=a.bool("replace", False))
+        ctx.say(f"{out}: {len(mesh.faces)} tris, shells={tools.shells(mesh)[0]}, regions={' '.join(slots)}")
+
+
+# ---------------------------------------------------------------- character generator
+def _eyes(ctx, name, eyes, style, skinned):
+    cx, cy, cz, r = eyes["center"][0], eyes["center"][1], eyes["center"][2], eyes["radius"]
+    rings = 12
+    prof = [[r * np.cos(np.pi * k / rings), max(r * np.sin(np.pi * k / rings), r * 1e-3)] for k in range(rings + 1)]
+    prof = sorted(prof, key=lambda p: p[0])
+    base = lathe(prof, 12, "eyes", True)
+    Pm = base.positions.astype(np.float64) @ rotation_matrix([90, 0, 0]).T          # pole -> +Z (looks forward)
+    F = base.faces
+    cosang = Pm[F].mean(axis=1)[:, 2] / np.maximum(np.linalg.norm(Pm[F].mean(axis=1), axis=1), 1e-9)
+    slot = np.where(cosang > np.cos(np.radians(16)), 2, np.where(cosang > np.cos(np.radians(40 if style != "real" else 31)), 1, 0))
+    parts = []
+    for sg in (1, -1):
+        parts.append(Mesh(Pm * [sg, 1, 1] + [sg * cx, cy, cz], F if sg > 0 else F[:, ::-1], material_ids=slot, name=name))
+    mesh = parts[0].merged(parts[1])
+    for s, c in (("eye_white", "#f4f1ec"), ("iris", "#3b6e8f" if style != "anime" else "#2fa3c7"), ("pupil", "#0b0b0d")):
+        ctx.material(s, color=c, roughness=0.15)
+    o = ctx.add(name, mesh, ["eye_white", "iris", "pupil"], {"eye_white": "eye_white", "iris": "iris", "pupil": "pupil"}, activate=False, replace=True)
+    return o, len(parts[0].positions)
+
+
+@command("gen")
+def cmd_gen(ctx, a):
+    kind = a.pos.pop(0) if a.pos else None
+    if kind != "human":
+        fail("gen human [name=hero style=real|anime|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose cell= tris= skin=1 eyes=1 skincolor=#hex replace=1]")
+    s = ctx.scene
+    style = a.enum("style", tuple(character.STYLES), "real")
+    cgi = s.mode == "cgi"
+    height = a.num("height", {"real": 1.75, "anime": 1.65, "chibi": 1.0}[style])
+    name, sex, build = a.str("name", "hero"), a.enum("sex", ("n", "f", "m"), "n"), a.num("build", 0.5)
+    fingers, pose = a.bool("fingers", cgi), a.enum("pose", ("apose", "tpose"), "apose")
+    cell = a.num("cell", height / (285 if fingers else 300 if cgi else 150))
+    tris = a.int("tris", s.budget["triangles"] if not cgi else 0)
+    do_skin, do_eyes, replace = a.bool("skin", True), a.bool("eyes", True), a.bool("replace", False)
+    skin_col = parse_color(a.str("skincolor", "#e0ac8c"))
+    ctx.uniq(name, replace)
+    ch = character.human(height, style, sex, build, fingers, pose)
+    mesh, slots, _ = blobmod.build(ch["nodes"], cell, name)
+    raw = len(mesh.faces)
+    eyes_tris = 2 * 12 * 12 * 2 if do_eyes else 0
+    if tris and len(mesh.faces) > tris - eyes_tris:
+        mesh = core_simplify(mesh, max(500, int((tris - eyes_tris) * 0.97)))
+    ctx.material("skin", color=skin_col, roughness=0.65)
+    o = ctx.add(name, mesh, slots, {sl: "skin" for sl in slots}, replace=replace)
+    s.blobs[name] = {"nodes": ch["nodes"], "cell": cell}
+    s.rig = {"names": ch["names"], "parents": ch["parents"], "positions": ch["positions"], "slot_bone": ch["slot_bone"]}
+    s.pose = {}
+    skel = s.skeleton()
+    if do_skin:
+        j, w = rig.auto_skin(o.mesh, skel, ch["slot_bone"], slots, iters=14 if not cgi else 22)
+        o.mesh = o.mesh.replace(joints=j, weights=w)
+    msg = f"gen human '{name}' {style}/{sex} {height}m: meshed {raw} -> {len(o.mesh.faces)} tris, {len(skel.names)} bones, regions={len(slots)}"
+    if do_eyes:
+        eo, n1 = _eyes(ctx, f"{name}_eyes", ch["eyes"], style, do_skin)
+        if do_skin:
+            idx = {n: i for i, n in enumerate(skel.names)}
+            n = len(eo.mesh.positions)
+            j = np.zeros((n, 4), np.uint16)
+            w = np.zeros((n, 4), np.float32)
+            j[:n1, 0], j[n1:, 0] = idx["eye.L"], idx["eye.R"]
+            w[:, 0] = 1
+            eo.mesh = eo.mesh.replace(joints=j, weights=w)
+        msg += f"; eyes: {len(eo.mesh.faces)} tris (separate mesh, seated in the sockets)"
+    ctx.say(msg)
+
+
+# ---------------------------------------------------------------- rig / skin / pose
+@command("rig")
+def cmd_rig(ctx, a):
+    sub = a.pos.pop(0) if a.pos else "show"
+    s = ctx.scene
+    if sub == "show":
+        if not s.rig:
+            ctx.say("(no rig) -- `gen human` creates one, or `rig add NAME at=x,y,z [parent=NAME]`")
+            return
+        r = s.rig
+        for i, n in enumerate(r["names"]):
+            ctx.say(f"{i:3d} {n:16s} parent={r['names'][r['parents'][i]] if r['parents'][i] >= 0 else '-':14s} at={','.join(f'{x:.3f}' for x in r['positions'][i])}")
+    elif sub == "add":
+        name = a.pos.pop(0) if a.pos else fail("rig add NAME at=x,y,z [parent=NAME]")
+        at, parent = a.vec("at", 3, None, False), a.str("parent")
+        if not at:
+            fail("rig add needs at=x,y,z")
+        if s.rig is None:
+            s.rig = {"names": [], "parents": [], "positions": [], "slot_bone": {}}
+        r = s.rig
+        if name in r["names"]:
+            fail(f"bone '{name}' exists")
+        if parent is None and r["names"]:
+            fail("rig add needs parent= (the skeleton has exactly one root)")
+        if parent is not None and parent not in r["names"]:
+            fail(f"no parent bone '{parent}'")
+        r["names"].append(name)
+        r["parents"].append(r["names"].index(parent) if parent else -1)
+        r["positions"].append(at)
+        ctx.say(f"bone {name} added ({len(r['names'])} total)")
+    elif sub == "map":
+        if len(a.pos) < 2 or not s.rig:
+            fail("rig map SLOT BONE  (initial skin region -> bone)")
+        s.rig["slot_bone"][a.pos[0]] = a.pos[1]
+        a.pos.clear()
+    elif sub == "clear":
+        s.rig, s.pose = None, {}
+    else:
+        fail("rig show|add|map|clear")
+
+
+@command("skin")
+def cmd_skin(ctx, a):
+    sub = a.pos.pop(0) if a.pos else "auto"
+    s = ctx.scene
+    if not s.rig:
+        fail("no rig: `gen human` or `rig add ...` first")
+    skel = s.skeleton()
+    targets = [ctx.obj(a)] if (a.pos or a.has("obj|o") or s.active) else []
+    for o in targets:
+        if sub == "clear":
+            o.mesh = o.mesh.replace(joints=None, weights=None)
+        elif sub == "auto":
+            slot_bone = s.rig.get("slot_bone") or {}
+            j, w = rig.auto_skin(o.mesh, skel, slot_bone, o.slots, iters=a.int("iters", 14), alpha=a.num("alpha", 0.65), limit=min(4, a.int("limit", 4)))
+            o.mesh = o.mesh.replace(joints=j, weights=w)
+            ctx.say(f"skinned {o.name}: {len(o.mesh.positions)} verts, max {int((w > 0).sum(axis=1).max())} influences")
+        else:
+            fail("skin auto|clear [obj] [iters= alpha= limit=]")
+
+
+@command("pose")
+def cmd_pose(ctx, a):
+    s = ctx.scene
+    if not s.rig:
+        fail("no rig")
+    names = s.rig["names"]
+    preset = a.str("preset")
+    if a.pos and a.pos[0] == "reset":
+        s.pose = {}
+        ctx.say("pose reset")
+        return
+    if preset:
+        if preset not in rig.POSES:
+            fail(f"preset must be one of {' '.join(rig.POSES)}")
+        s.pose = {k: v for k, v in rig.POSES[preset].items()}
+    if a.pos:
+        if a.pos[0] not in names:
+            fail(f"no bone '{a.pos[0]}'. Bones: {' '.join(names[:12])} ...")
+        rot = a.vec("rot", 3, None, False)
+        loc = a.vec("loc", 3, None, False)
+        if rot is None and loc is None:
+            fail("pose BONE rot=rx,ry,rz [loc=x,y,z]  (degrees about the rest-pose world axes through the joint)")
+        s.pose[a.pos[0]] = {"rot": rot or [0, 0, 0], "loc": loc or [0, 0, 0]}
+    ctx.say(f"pose: {len(s.pose)} bones posed (view pose=1 to see it; the exported rest pose is unchanged)")
+
+
+# ---------------------------------------------------------------- UV
+@command("uv")
+def cmd_uv(ctx, a):
+    sub = a.pos.pop(0) if a.pos else "smart"
+    o = ctx.obj(a)
+    if sub == "smart":
+        m, info = uvtools.smart_unwrap(o.mesh, a.num("angle", 66.0), a.num("margin", 0.006))
+        o.mesh = m.replace(name=o.name)
+        rep = uvtools.uv_report(o.mesh)
+        ctx.say(f"uv {o.name}: {info['charts']} charts, coverage {rep['coverage']*100:.0f}%, overlap {rep['overlap_share']*100:.2f}%, stretch(p95 log-ratio) {info['stretch_p95']:.2f}")
+    elif sub == "info":
+        ctx.say(str(uvtools.uv_report(o.mesh)))
+    elif sub == "clear":
+        o.mesh = o.mesh.replace(uv=None)
+    elif sub == "layout":
+        out = Path(a.str("out", f"out/{o.name}_uv.png"))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        render.uv_layout(o.mesh, a.int("size", 1024)).save(out)
+        ctx.say(f"wrote {out}")
+    else:
+        fail("uv smart|info|layout|clear [obj] [angle= margin= out= size=]")
+
+
+# ---------------------------------------------------------------- QA
+def _symmetry(m, axis=0, tol=0.012):
+    """Share of vertices whose mirror image lies on the surface (within tol * height). Robust to decimation."""
+    P = m.positions.astype(np.float64)
+    tri = P[m.faces]
+    rng = np.random.default_rng(1)
+    area = m.areas.astype(np.float64)
+    pick = rng.choice(len(tri), size=min(60000, 12 * len(tri)), p=area / area.sum())
+    w = rng.dirichlet((1, 1, 1), size=len(pick))
+    surf = np.einsum("nk,nkc->nc", w, tri[pick])
+    Q = P.copy()
+    Q[:, axis] *= -1
+    d, _ = cKDTree(np.concatenate((surf, P))).query(Q)
+    h = float(np.ptp(P[:, 1])) or 1.0
+    return float((d < tol * h).mean())
+
+
+@command("check", undo=False)
+def cmd_check(ctx, a):
+    s = ctx.scene
+    objs = [ctx.obj(a)] if (a.pos or a.has("obj|o")) else [o for o in s.objs.values() if o.visible]
+    strict, allow_open = a.bool("strict", False), a.bool("open", False)
+    budget, skel = Budget(**s.budget), s.skeleton()
+    total_tris = total_exp = 0
+    fails = 0
+    for o in objs:
+        m = o.mesh
+        r = audit(m, budget, skel if m.weights is not None else None, allow_open=allow_open)
+        textured = any(s.mats.get(o.material_of(sl), {}).get("texture") for sl in o.slots)
+        extra, warn = [], [w["message"] for w in r["warnings"] if w["code"] != "NO_UV" or textured]    # UVs only matter for textured materials
+        err = [e["message"] for e in r["errors"]]
+        cnt, _ = tools.shells(m)
+        if cnt > 1:
+            warn.append(f"{cnt} separate shells (floating/detached parts? intended only for eyes/accessories)")
+        sym = _symmetry(m)
+        extra.append(f"symmetry-x {sym * 100:.0f}%")
+        if m.uv is not None:
+            u = uvtools.uv_report(m)
+            extra.append(f"uv coverage {u['coverage'] * 100:.0f}%")
+            if u["overlap_share"] > 0.01:
+                warn.append(f"UV overlap: {u['overlap_share'] * 100:.1f}% of used texels are covered twice")
+            if u["outside"]:
+                err.append("UV outside 0..1")
+        if m.weights is not None:
+            extra.append(f"skinned ({int((m.weights > 0).sum(axis=1).max())} max influences)")
+        P = m.positions[m.faces].astype(np.float64)
+        e = np.stack([np.linalg.norm(P[:, i] - P[:, (i + 1) % 3], axis=1) for i in range(3)], 1)
+        sliver = float((e.max(1) > 6 * np.sqrt(np.maximum(m.areas * 4 / np.sqrt(3), 1e-18))).mean()) if len(P) else 0
+        if sliver > 0.05:
+            warn.append(f"{sliver * 100:.0f}% sliver triangles (poor shading/deformation; smooth or remesh)")
+        total_tris += len(m.faces)
+        total_exp += r["metrics"].get("export_vertices", 0)
+        tag = "FAIL" if err else "WARN" if warn else "PASS"
+        fails += bool(err)
+        ctx.say(f"[{tag}] {o.name}: {len(m.faces)} tris, {r['metrics'].get('export_vertices', 0)} export verts, " + ", ".join(extra))
+        for x in err:
+            ctx.say(f"   error: {x}")
+        for x in warn:
+            ctx.say(f"   warn: {x}")
+    if s.mode == "realtime" or total_tris > budget.triangles:
+        over = total_tris > budget.triangles
+        ctx.say(f"[{'FAIL' if over else 'PASS'}] scene budget ({s.mode}): {total_tris}/{budget.triangles} tris, {total_exp}/{budget.vertices} export verts")
+        fails += over
+    ctx.say("review by eye (cannot be measured): silhouette/proportions from `view sheet`, deformation from `view poses`, texture seams, reference match.")
+    if strict and fails:
+        fail(f"{fails} check(s) failed")
+
+
+# ---------------------------------------------------------------- views
+def _items(ctx, objs, mode, pose, bone):
+    s, items = ctx.scene, []
+    skel = s.skeleton() if pose and s.rig else None
+    for o in objs:
+        m = o.mesh
+        cols = np.array([hex_rgb(s.mats.get(o.material_of(sl), s.mats["default"])["color"]) for sl in o.slots])
+        col = cols[np.clip(ctx.face_slots(o), 0, len(cols) - 1)] if mode == "mat" else None
+        pos = rig.skin_positions(m, skel, s.pose) if skel is not None and m.weights is not None else None
+        scalar = None
+        if mode == "weights":
+            if m.weights is None or not s.rig:
+                fail(f"'{o.name}' is not skinned")
+            names = s.rig["names"]
+            if bone not in names:
+                fail(f"view mode=weights needs bone=NAME (bones: {' '.join(names[:10])} ...)")
+            scalar = (m.weights * (m.joints == names.index(bone))).sum(axis=1)
+        items.append(dict(mesh=m, positions=pos, color=col, scalar=scalar))
+    return items
+
+
+@command("view", undo=False)
+def cmd_view(ctx, a):
+    s = ctx.scene
+    which = a.pos[0] if a.pos else a.str("v|view", "sheet")
+    objs = [s.objs[n] for n in a.list("obj|o", [])] if a.has("obj|o") else [o for o in s.objs.values() if o.visible]
+    if not objs:
+        fail("nothing to view")
+    mode, size, pose, bone = a.enum("mode", render.MODES, "clay"), a.int("size", 560), a.bool("pose", False), a.str("bone")
+    persp = a.num("persp", 0.0)
+    out = Path(a.str("out", f"out/{which}.png"))
+    items = _items(ctx, objs, mode, pose or which == "poses", bone)
+    if which == "poses":
+        skel = s.skeleton()
+        if not s.rig:
+            fail("no rig to pose")
+        base = _items(ctx, objs, mode, False, bone)
+        lo = np.min([it["mesh"].positions.min(0) for it in base], axis=0) - 0.4
+        hi = np.max([it["mesh"].positions.max(0) for it in base], axis=0) + 0.4
+        ims, saved = [], s.pose
+        for name in a.list("set", ["arms_up", "reach", "elbows", "squat", "stride", "twist", "bow"]):
+            if name not in rig.POSES:
+                fail(f"unknown pose '{name}'. Presets: {' '.join(rig.POSES)}")
+            s.pose = rig.POSES[name]
+            its = _items(ctx, objs, mode, True, bone)
+            im = render.render(its, "front" if name != "twist" else "3q", size // 2 + 100, mode, persp=persp, bounds=(lo, hi), label=False, show_scale=False)
+            from PIL import ImageDraw
+            ImageDraw.Draw(im).text((8, 6), name, fill=(30, 30, 40))
+            ims.append(im)
+        s.pose = saved
+        img = render.sheet(ims)
+    elif which in ("sheet", "turn"):
+        names = render.SHEET if which == "sheet" else tuple(f"az{x}" for x in range(0, 360, 45))
+        pb = np.concatenate([(it["positions"] if it["positions"] is not None else it["mesh"].positions) for it in items])
+        ims = [render.render(items, render.VIEWS[v] if v in render.VIEWS else (float(v[2:]), 12), size, mode, persp=persp, bounds=(pb.min(0), pb.max(0))) for v in names]
+        img = render.sheet(ims)
+    else:
+        if which not in render.VIEWS and not which.startswith("az"):
+            fail(f"view: front|back|left|right|top|bottom|3q|sheet|turn|poses  (got '{which}')")
+        img = render.render(items, render.VIEWS[which] if which in render.VIEWS else (float(which[2:]), 12), size, mode, persp=persp)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out)
+    ctx.say(f"wrote {out} ({img.width}x{img.height}) mode={mode}{' pose' if pose else ''}")
+
+
+# ---------------------------------------------------------------- export / textures
+@command("export", undo=False)
+def cmd_export(ctx, a):
+    s = ctx.scene
+    if not a.pos:
+        fail("export FILE.glb|.obj [obj ...] [force=1]")
+    path = Path(a.pos.pop(0))
+    objs = [s.objs[n] for n in a.pos if n in s.objs] if a.pos else [o for o in s.objs.values() if o.visible]
+    for n in a.pos:
+        if n not in s.objs:
+            fail(f"no object '{n}'")
+    a.pos.clear()
+    force = a.bool("force", False)
+    if not objs:
+        fail("nothing to export")
+    budget, skel = Budget(**s.budget), s.skeleton()
+    names, mats, parts = [], [], []
+    for o in objs:
+        r = audit(o.mesh, budget, skel if o.mesh.weights is not None else None)
+        errs = [e["message"] for e in r["errors"]]
+        if errs and not force:
+            fail(f"'{o.name}' failed checks ({'; '.join(errs)}). Fix it, or force=1 to export anyway.")
+        remap = []
+        for sl in o.slots:
+            mn = o.material_of(sl)
+            if mn not in names:
+                names.append(mn)
+                d = dict(s.mats.get(mn, s.mats["default"]))
+                d["name"] = mn
+                mats.append(Material(**d))
+            remap.append(names.index(mn))
+        parts.append(o.mesh.replace(material_ids=np.asarray(remap)[ctx.face_slots(o)], name=o.name))
+    use_skel = skel if any(p.weights is not None for p in parts) and path.suffix.lower() == ".glb" else None
+    try:
+        files = core_export(parts, mats, path, use_skel, s.mode, Path.cwd(), s.budget["texture_size"])
+    except SculptError:
+        raise
+    tris = sum(len(p.faces) for p in parts)
+    ctx.say(f"exported {', '.join(str(f) for f in files)}: {len(parts)} mesh(es), {tris} tris, {len(mats)} material(s)" + (f", {len(skel.names)} bones" if use_skel else ""))
+
+
+@command("tex")
+def cmd_tex(ctx, a):
+    sub = a.pos.pop(0) if a.pos else None
+    s = ctx.scene
+    if sub == "assign":
+        if len(a.pos) < 2:
+            fail("tex assign MATERIAL FILE.png")
+        mat, f = a.pos[0], a.pos[1]
+        a.pos.clear()
+        if not Path(f).exists():
+            fail(f"texture file not found: {f}")
+        ctx.material(mat, texture=f)
+        ctx.say(f"material {mat} base colour texture = {f}")
+    elif sub == "uvguide":
+        o = ctx.obj(a)
+        if o.mesh.uv is None:
+            fail(f"'{o.name}' has no UVs: run `uv smart {o.name}` first")
+        out = Path(a.str("out", f"out/{o.name}_uvguide.png"))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        render.uv_layout(o.mesh, a.int("size", s.budget["texture_size"])).save(out)
+        ctx.say(f"wrote {out}: open it in APainty (`apainty open {out}`), paint on layers, export a PNG, then `tex assign MATERIAL FILE.png`")
+    elif sub == "apainty":
+        exe = shutil.which("apainty")
+        if not exe:
+            fail("the `apainty` CLI is not installed", "get it from https://github.com/Miomio989/APainty (Node.js >= 18) and put bin/apainty.js on PATH as `apainty`")
+        script = a.str("script")
+        project = a.str("project", ".apainty")
+        if not script:
+            fail('tex apainty script="open out/hero_uvguide.png ; ..." [project=DIR]')
+        r = subprocess.run([exe, "-p", project, "-c", script], capture_output=True, text=True, timeout=300)
+        ctx.say((r.stdout + r.stderr).strip() or "apainty ok")
+        if r.returncode:
+            fail("apainty reported an error (see output above)")
+    else:
+        fail("tex assign MATERIAL FILE | tex uvguide [obj] [out= size=] | tex apainty script=\"...\"")
