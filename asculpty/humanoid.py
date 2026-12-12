@@ -10,7 +10,7 @@ STYLES = {
     # heads: body height in heads | headmul: head size | width: body width | wexp: how strongly width follows height
     # limb: limb thickness | neck | hipmul: leg length | arm: arm length | foot | eye: eyeball radius (m at head scale 1)
     "real": dict(heads=7.3, headmul=1.00, width=1.00, wexp=1.0, limb=1.00, neck=1.00, hipmul=1.00, arm=1.00, foot=1.00, eye=0.0125),
-    "anime": dict(heads=5.9, headmul=1.00, width=0.92, wexp=1.0, limb=0.80, neck=0.88, hipmul=1.07, arm=1.02, foot=1.05, eye=0.0185),
+    "anime": dict(heads=5.9, headmul=1.00, width=0.92, wexp=1.0, limb=0.86, neck=0.88, hipmul=1.07, arm=0.98, foot=1.05, eye=0.0185),
     "chibi": dict(heads=3.0, headmul=1.00, width=1.10, wexp=0.5, limb=1.45, neck=0.55, hipmul=1.00, arm=0.85, foot=1.25, eye=0.024),
 }
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
@@ -38,7 +38,7 @@ def face_minus_z(ch):
     return ch
 
 
-def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apose", armangle=None):
+def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apose", armangle=None, ears="round"):
     """Return dict(nodes, names, parents, positions, slot_bone, eyes, landmarks, style)."""
     st = STYLES[style]
     H = float(height)
@@ -104,8 +104,10 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
         add("ell", "head", 0.008 * hs, c=P(0.082 * hs, eye_y - 0.008 * hs, -0.020 * hs), r=P(0.0135 * hs * ear, 0.036 * hs * ear, 0.023 * hs * ear), sym=True)   # ears
         add("sphere", "head", 0.006 * hs, c=P(0.083 * hs, eye_y - 0.040 * hs, -0.014 * hs), r=0.0095 * hs * ear, sym=True)  # lobes
         add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.32, eye_r * 1.02, eye_r * 1.25), sym=True)   # almond sockets (lids = their rims)
+    if ears == "pointed":                            # elf ears: a tapering tip swept up and back, blended onto the ear base
+        add("capsule", "head", 0.010 * hs, a=P(0.076 * hs, eye_y - 0.012 * hs, -0.010 * hs), b=P(0.125 * hs, eye_y + 0.050 * hs, -0.050 * hs), ra=0.017 * hs, rb=0.003 * hs, sym=True)
     # ---------------- neck / shoulder girdle / torso ----------------
-    neck_top, neck_bot = chin + 0.035 * hs, min(Y(1.43), chin - 0.01)
+    neck_top, neck_bot = chin + 0.035 * hs, min(Y(1.475 if anime else 1.43), chin - 0.01)   # anime: shorter neck (no giraffe)
     nr = 0.054 * sw * st["neck"] * bw ** 0.4 * (0.92 if fem else 1)
     add("capsule", "neck", 0.025 * hs, a=P(0, neck_top, -0.020 * hs), b=P(0, neck_bot, -0.012), ra=nr * 0.95, rb=nr * 1.12)
     if not anime:

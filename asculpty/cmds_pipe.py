@@ -56,10 +56,16 @@ def cmd_blob(ctx, a):
             n.update(c=a.vec("c", 3, None, False), r=a.num("r"))
         elif t == "ell":
             n.update(c=a.vec("c", 3, None, False), r=a.vec("r", 3, None))
+            rot = a.vec("rot", 3, None, False)
+            if rot is not None:
+                n["ax"] = rotation_matrix(rot).tolist()
         elif t == "capsule":
             n.update(a=a.vec("a", 3, None, False), b=a.vec("b", 3, None, False), ra=a.num("ra|r"), rb=a.num("rb", a.num("ra|r")))
         elif t == "box":
             n.update(c=a.vec("c", 3, None, False), h=a.vec("h", 3, None), round=a.num("round", 0.0))
+            rot = a.vec("rot", 3, None, False)
+            if rot is not None:
+                n["ax"] = rotation_matrix(rot).tolist()
         else:
             fail("blob node type must be sphere|ell|capsule|box")
         blobmod.validate(n)
@@ -134,7 +140,7 @@ def _decimate_character(mesh, slots, target, detail):
 def cmd_gen(ctx, a):
     kind = a.pos.pop(0) if a.pos else None
     if kind != "human":
-        fail("gen human [name=hero style=real|anime|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose armangle=deg cell= tris= facedetail=0.3 polish=3 skin=1 eyes=1 skincolor=#hex replace=1]")
+        fail("gen human [name=hero style=real|anime|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose armangle=deg ears=round|pointed cell= tris= facedetail=0.3 polish=3 skin=1 eyes=1 skincolor=#hex replace=1]")
     s = ctx.scene
     style = a.enum("style", tuple(character.STYLES), "real")
     cgi = s.mode == "cgi"
@@ -147,7 +153,7 @@ def cmd_gen(ctx, a):
     do_skin, do_eyes, replace = a.bool("skin", True), a.bool("eyes", True), a.bool("replace", False)
     skin_col = parse_color(a.str("skincolor", "#e0ac8c"))
     ctx.uniq(name, replace)
-    ch = character.face_minus_z(character.human(height, style, sex, build, fingers, pose, a.num("armangle")))
+    ch = character.face_minus_z(character.human(height, style, sex, build, fingers, pose, a.num("armangle"), a.enum("ears", ("round", "pointed"), "round")))
     if not cell_arg:                                 # default resolution adapts to the character's size instead of tripping the grid limit
         cell = blobmod.fit_cell(ch["nodes"], cell)
     mesh, slots, _ = blobmod.build(ch["nodes"], cell, name)

@@ -115,3 +115,20 @@ def test_default_cell_adapts_so_wide_poses_and_fingers_never_exceed_the_grid_lim
         kmax = max(n.get("k", 0) for n in blob.expand(ch["nodes"]))
         lo, hi = blob.bounds_of(ch["nodes"], kmax + 4 * cell)
         assert int(np.ceil((hi - lo).max() / cell)) <= 320
+
+
+def test_pointed_ears_reach_past_round(session):
+    assert session("new mode=cgi ; gen human name=a style=anime sex=f ears=round skin=0")[0] == 0
+    pa = Project.open(session.dir).scene.objs["a"].mesh.positions
+    assert session("gen human name=b style=anime sex=f ears=pointed skin=0")[0] == 0
+    pb = Project.open(session.dir).scene.objs["b"].mesh.positions
+    ha, hb = pa[pa[:, 1] > 1.45], pb[pb[:, 1] > 1.45]      # head region only (hands are far below)
+    assert hb[:, 0].max() > ha[:, 0].max() + 0.01          # the elf tip sweeps further out than the round ear
+    assert tools.shells(Project.open(session.dir).scene.objs["b"].mesh)[0] == 1   # still one watertight body
+
+
+def test_blob_ellipsoid_rotation(session):
+    assert session("new mode=cgi ; blob new b ; blob add b ell c=0,0,0 r=0.3,0.1,0.1 rot=0,0,45 ; blob mesh b cell=0.04 name=o")[0] == 0
+    p = Project.open(session.dir).scene.objs["o"].mesh.positions
+    ex, ey = np.ptp(p[:, 0]), np.ptp(p[:, 1])
+    assert ey > 0.25 and abs(ex - ey) < 0.12               # 45 deg about Z equalises x/y extents (unrotated x~0.6, y~0.2)
