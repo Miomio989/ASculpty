@@ -346,9 +346,26 @@ def _items(ctx, objs, mode, pose, bone):
     skel = s.skeleton() if pose and s.rig else None
     for o in objs:
         m = o.mesh
-        cols = np.array([hex_rgb(s.mats.get(o.material_of(sl), s.mats["default"])["color"]) for sl in o.slots])
-        col = cols[np.clip(ctx.face_slots(o), 0, len(cols) - 1)] if mode == "mat" else None
+        mats = [s.mats.get(o.material_of(sl), s.mats["default"]) for sl in o.slots]
+        cols = np.array([hex_rgb(mt["color"]) for mt in mats])
+        fs = np.clip(ctx.face_slots(o), 0, len(cols) - 1)
+        col = cols[fs] if mode in ("mat", "toon") else None
         pos = rig.skin_positions(m, skel, s.pose) if skel is not None and m.weights is not None else None
+        extra = {}
+        if mode == "toon":
+            # toon attributes live on the material: grad= (bottom colour), shine= (hair band), gloss= (hard specular)
+            c2 = np.array([hex_rgb(mt["grad"]) if mt.get("grad") else hex_rgb(mt["color"]) for mt in mats])
+            gl = np.array([float(mt["gloss"]) if mt.get("gloss") is not None else max(0.0, 0.9 - 1.2 * float(mt.get("roughness", 0.8))) for mt in mats])
+            sh = np.array([float(mt.get("shine") or 0.0) for mt in mats])
+            P_ = np.asarray(pos if pos is not None else m.positions, np.float64)
+            fy = P_[m.faces][..., 1].mean(axis=1)
+            names = [o.material_of(sl) for sl in o.slots]                   # lines and gradients follow MATERIALS, not skin regions
+            mid = np.array([sorted(set(names)).index(n) for n in names])[fs]
+            yr = np.tile([[0.0, 1.0]], (len(m.faces), 1))
+            for k in np.unique(mid):
+                sel = mid == k
+                yr[sel] = (fy[sel].min() - 1e-4, fy[sel].max() + 1e-4)
+            extra = dict(color2=c2[fs], yr=yr, gloss=gl[fs], shine=sh[fs], gid=mid)
         scalar = None
         if mode == "weights":
             if m.weights is None or not s.rig:
@@ -357,7 +374,7 @@ def _items(ctx, objs, mode, pose, bone):
             if bone not in names:
                 fail(f"view mode=weights needs bone=NAME (bones: {' '.join(names[:10])} ...)")
             scalar = (m.weights * (m.joints == names.index(bone))).sum(axis=1)
-        items.append(dict(mesh=m, positions=pos, color=col, scalar=scalar))
+        items.append(dict(mesh=m, positions=pos, color=col, scalar=scalar, **extra))
     return items
 
 
@@ -397,7 +414,11 @@ def cmd_view(ctx, a):
         fail("nothing to view")
     mode, size, pose, bone = a.enum("mode", render.MODES, "clay"), a.int("size", 560), a.bool("pose", False), a.str("bone")
     persp = a.num("persp", 0.0)
-    out = Path(a.str("out", f"out/{which}.png"))
+    ext = a.str("fmt", "png")
+    out = Path(a.str("out", f"out/{which}.{ext}"))
+    toon_kw = dict(lw=a.num("ink", 1.0), ss=a.int("ss", 3 if mode == "toon" else 2), label=a.bool("label", mode != "toon"), show_scale=a.bool("scale", mode != "toon"))
+    if a.has("bg"):
+        toon_kw["bg"] = hex_rgb(parse_color(a.str("bg")))
     items = _items(ctx, objs, mode, pose or which == "poses", bone)
     focus = _focus_bounds(ctx, items, a.str("focus"), a.num("fr", 0.0)) if a.has("focus") else None
     if which == "poses":
@@ -413,7 +434,7 @@ def cmd_view(ctx, a):
                 fail(f"unknown pose '{name}'. Presets: {' '.join(rig.POSES)}")
             s.pose = rig.POSES[name]
             its = _items(ctx, objs, mode, True, bone)
-            im = render.render(its, "front" if name != "twist" else "3q", size // 2 + 100, mode, persp=persp, bounds=(lo, hi), label=False, show_scale=False)
+            im = render.render(its, "front" if name != "twist" else "3q", size // 2 + 100, mode, persp=persp, bounds=(lo, hi), **{**toon_kw, "label": False, "show_scale": False})
             from PIL import ImageDraw
             ImageDraw.Draw(im).text((8, 6), name, fill=(30, 30, 40))
             ims.append(im)
@@ -423,14 +444,17 @@ def cmd_view(ctx, a):
         names = render.SHEET if which == "sheet" else tuple(f"az{x}" for x in range(0, 360, 45))
         pb = np.concatenate([(it["positions"] if it["positions"] is not None else it["mesh"].positions) for it in items])
         bnds = focus or (pb.min(0), pb.max(0))
-        ims = [render.render(items, render.VIEWS[v] if v in render.VIEWS else (float(v[2:]), 12), size, mode, persp=persp, bounds=bnds) for v in names]
+        ims = [render.render(items, render.VIEWS[v] if v in render.VIEWS else (float(v[2:]), 12), size, mode, persp=persp, bounds=bnds, **toon_kw) for v in names]
         img = render.sheet(ims)
     else:
         if which not in render.VIEWS and not which.startswith("az"):
             fail(f"view: front|back|left|right|top|bottom|3q|sheet|turn|poses  (got '{which}')")
-        img = render.render(items, render.VIEWS[which] if which in render.VIEWS else (float(which[2:]), 12), size, mode, persp=persp, bounds=focus)
+        img = render.render(items, render.VIEWS[which] if which in render.VIEWS else (float(which[2:]), 12), size, mode, persp=persp, bounds=focus, **toon_kw)
     out.parent.mkdir(parents=True, exist_ok=True)
-    img.save(out)
+    if out.suffix.lower() in (".jpg", ".jpeg"):
+        img.convert("RGB").save(out, quality=a.int("quality", 95), subsampling=0, optimize=True)
+    else:
+        img.save(out)
     ctx.say(f"wrote {out} ({img.width}x{img.height}) mode={mode}{' pose' if pose else ''}")
 
 

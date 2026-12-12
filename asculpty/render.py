@@ -8,11 +8,13 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from . import toon
+
 # camera azimuth/elevation; the repo convention is -Z forward, so the "front" camera sits at -Z looking toward +Z
 VIEWS = {"front": (180, 0), "back": (0, 0), "left": (-90, 0), "right": (90, 0), "top": (0, 90), "bottom": (0, -90),
          "3q": (215, 14), "3qb": (35, 14), "3ql": (145, 14)}
 SHEET = ("front", "3q", "left", "back")
-MODES = ("clay", "normal", "mat", "wire", "weights", "uv", "flat")
+MODES = ("clay", "normal", "mat", "wire", "weights", "uv", "flat", "toon")
 PALETTE = np.array([[0.89, 0.35, 0.33], [0.35, 0.62, 0.89], [0.45, 0.78, 0.40], [0.93, 0.72, 0.25], [0.66, 0.45, 0.85], [0.30, 0.78, 0.76],
                     [0.92, 0.52, 0.70], [0.60, 0.60, 0.60], [0.80, 0.50, 0.30], [0.50, 0.55, 0.90]])
 
@@ -85,8 +87,25 @@ def soup(items):
     return np.concatenate(P), np.concatenate(F), np.concatenate(C), np.concatenate(S), np.concatenate(UV)
 
 
+def _extras(items):
+    """Per-face toon attributes: second (bottom) colour, gradient height range, gloss, hair-shine flag, line-group id."""
+    C2, YR, GL, SH, GID = [], [], [], [], []
+    for gi, it in enumerate(items):
+        nf = len(it["mesh"].faces)
+        col = it.get("color")
+        c1 = np.broadcast_to(np.asarray(col if col is not None else (0.72, 0.69, 0.66), np.float32), (nf, 3)) if np.ndim(col) < 2 else np.asarray(col, np.float32)
+        c2 = it.get("color2")
+        C2.append(c1 if c2 is None else np.asarray(c2, np.float32))
+        yr = it.get("yr")
+        YR.append(np.broadcast_to(np.array([0.0, 1.0], np.float32), (nf, 2)) if yr is None else np.asarray(yr, np.float32))
+        GL.append(np.broadcast_to(np.asarray(it.get("gloss", 0.0), np.float32), (nf,)))
+        SH.append(np.broadcast_to(np.asarray(it.get("shine", 0.0), np.float32), (nf,)))
+        GID.append(np.asarray(it["gid"], np.int64) + gi * 1000 if it.get("gid") is not None else np.full(nf, gi * 1000, np.int64))
+    return tuple(np.concatenate(x) for x in (C2, YR, GL, SH, GID))
+
+
 def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93, 0.94, 0.95), margin=0.08, bounds=None, aspect=None, label=True,
-           show_scale=True, tag_color=None):
+           show_scale=True, tag_color=None, lw=1.0):
     """Render one view -> PIL.Image. `bounds` (lo, hi) fixes framing so several views/poses are comparable."""
     P, F, C, S, UV = soup(items)
     az, el = VIEWS[view] if isinstance(view, str) else view
@@ -128,7 +147,16 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
         n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-20)
     nv = np.stack((n @ r, n @ u, -(n @ f)), -1)             # view space: x right, y up, z toward the viewer
     base = C[t].astype(np.float32)
-    if mode == "normal":
+    if mode == "toon":
+        C2, YR, GL, SH, GID = _extras(items)
+        wy = P[tri[..., 0], 1] * b0[..., 0] + P[tri[..., 1], 1] * b1[..., 0] + P[tri[..., 2], 1] * b2[..., 0]
+        col = toon.shade(base, C2[t], wy, YR[t], GL[t], SH[t], nv)
+        img = np.where(hit[..., None], col, img)
+        if lw > 0:
+            fnw = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+            fnw = (fnw / np.maximum(np.linalg.norm(fnw, axis=1, keepdims=True), 1e-20)).astype(np.float32)
+            img = toon.ink(img, col, hit, zb, GID[t], fnw[t], float(np.linalg.norm(hi - lo)), ss, Hp, lw)
+    elif mode == "normal":
         col = nv * 0.5 + 0.5
     else:
         if mode == "weights":
@@ -154,7 +182,8 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
             col = col * 0.55 + 0.25
             col = np.where(pw[..., None], np.array([0.05, 0.1, 0.15], np.float32), col)
             del wire, sp
-    img = np.where(hit[..., None], col, img)
+    if mode != "toon":
+        img = np.where(hit[..., None], col, img)
     out = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)).resize((Wp, Hp), Image.LANCZOS)
     d = ImageDraw.Draw(out)
     fnt = _label_font(max(11, size // 40))
