@@ -1,4 +1,6 @@
 """Commands: SDF blobs, character generator, rigging/skinning/posing, UV, QA checks, views, export, textures."""
+import difflib
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -338,6 +340,33 @@ def _items(ctx, objs, mode, pose, bone):
     return items
 
 
+FOCUS_ALIASES = {      # alias -> (bone, offset in metres at 1.75 m height, radius at 1.75 m height)
+    "head": ("head", (0.0, 0.10, 0.0), 0.15), "face": ("head", (0.0, 0.10, 0.0), 0.12),
+    "hand": ("hand.L", (-0.07, -0.07, 0.0), 0.14), "hands": ("hand.L", (-0.07, -0.07, 0.0), 0.14),
+    "foot": ("foot.L", (0.0, 0.03, -0.05), 0.20), "torso": ("chest", (0.0, -0.10, 0.0), 0.45),
+    "arm": ("forearm.L", (0.0, 0.0, 0.0), 0.35), "leg": ("shin.L", (0.0, 0.0, 0.0), 0.55),
+}
+
+
+def _focus_bounds(ctx, items, spec, radius):
+    """Framing box for `view ... focus=`: x,y,z | a rig bone name | head|face|hand|foot|torso|arm|leg; `fr=` radius in metres.
+
+    Lets an agent inspect faces, hands and feet at full render resolution instead of squinting at a whole-body view."""
+    rig_ = ctx.scene.rig
+    top = max(float(it["mesh"].positions[:, 1].max()) for it in items)
+    k = max(top, 0.3) / 1.75                      # alias offsets/radii scale with the character (chibi, props)
+    if re.fullmatch(r"[-+0-9.eE]+(,[-+0-9.eE]+){2}", spec.replace(" ", "")):
+        c, r = np.array([float(x) for x in spec.split(",")]), radius or 0.2
+    else:
+        bone, off, r0 = FOCUS_ALIASES.get(spec.lower(), (spec, (0.0, 0.0, 0.0), 0.2))
+        if not rig_ or bone not in rig_["names"]:
+            near = difflib.get_close_matches(spec, list(FOCUS_ALIASES) + (rig_["names"] if rig_ else []), 3)
+            fail(f"view focus='{spec}': use x,y,z | head|face|hand|foot|torso|arm|leg | a bone name" + (f" (did you mean {', '.join(near)}?)" if near else ""))
+        c = np.array(rig_["positions"][rig_["names"].index(bone)], float) + np.array(off) * k
+        r = radius or r0 * k
+    return c - r, c + r
+
+
 @command("view", undo=False)
 def cmd_view(ctx, a):
     s = ctx.scene
@@ -349,6 +378,7 @@ def cmd_view(ctx, a):
     persp = a.num("persp", 0.0)
     out = Path(a.str("out", f"out/{which}.png"))
     items = _items(ctx, objs, mode, pose or which == "poses", bone)
+    focus = _focus_bounds(ctx, items, a.str("focus"), a.num("fr", 0.0)) if a.has("focus") else None
     if which == "poses":
         s.skeleton()
         if not s.rig:
@@ -371,12 +401,13 @@ def cmd_view(ctx, a):
     elif which in ("sheet", "turn"):
         names = render.SHEET if which == "sheet" else tuple(f"az{x}" for x in range(0, 360, 45))
         pb = np.concatenate([(it["positions"] if it["positions"] is not None else it["mesh"].positions) for it in items])
-        ims = [render.render(items, render.VIEWS[v] if v in render.VIEWS else (float(v[2:]), 12), size, mode, persp=persp, bounds=(pb.min(0), pb.max(0))) for v in names]
+        bnds = focus or (pb.min(0), pb.max(0))
+        ims = [render.render(items, render.VIEWS[v] if v in render.VIEWS else (float(v[2:]), 12), size, mode, persp=persp, bounds=bnds) for v in names]
         img = render.sheet(ims)
     else:
         if which not in render.VIEWS and not which.startswith("az"):
             fail(f"view: front|back|left|right|top|bottom|3q|sheet|turn|poses  (got '{which}')")
-        img = render.render(items, render.VIEWS[which] if which in render.VIEWS else (float(which[2:]), 12), size, mode, persp=persp)
+        img = render.render(items, render.VIEWS[which] if which in render.VIEWS else (float(which[2:]), 12), size, mode, persp=persp, bounds=focus)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out)
     ctx.say(f"wrote {out} ({img.width}x{img.height}) mode={mode}{' pose' if pose else ''}")
