@@ -1,5 +1,7 @@
 ## Changelog
 
+- **0.2.0** — Began the executable Python core: explicit real-time/CGi resource profiles, continuous lofts and smooth implicit surfaces, topology and skin validation, budget-aware simplification, embedded-texture GLB and OBJ/MTL export, and regression tests.
+
 - **0.1.0** - ...
 
 ---

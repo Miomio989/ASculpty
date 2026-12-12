@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asculpty"
+version = "0.2.0"
+description = "Agent-first procedural mesh generation, validation, and export"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+dependencies = ["numpy>=1.24", "scikit-image>=0.22", "Pillow>=10", "fast-simplification>=0.1.9"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "trimesh>=4", "ruff>=0.9"]
+
+[project.scripts]
+asculpty = "asculpty.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["asculpty*"]
+
+[tool.setuptools.package-data]
+asculpty = ["schemas/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]

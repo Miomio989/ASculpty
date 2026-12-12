@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+.pydeps/
+build/
+dist/
+out/
+.asculpty/
+.apainty/
+*.blend1
+node_modules/
+.DS_Store
