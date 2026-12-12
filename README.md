@@ -31,4 +31,8 @@ The core principles:
 9. When it comes to textures (or their main part), it will use the APainty tool as per its documentation: https://github.com/Miomio989/APainty - so, it will be integrated within ASculpty working session; its principles are similar to ASculpty but it is designed for the digital brushes real-time painting for 2D assets. Since the textures are 2D media, APainty is applicable for them.
 10. The quality standards shall match those of a senior 3D model creator from CGSociety or Artstation, or like an employee from "Blizzard Entertainment" responsible for the 3D assets in such games as "Warcraft III", "World of Warcraft", "Diablo III". If the content is not production-ready, then the work is NOT finished yet, and more of work iterations with repeated quality checks are required.
 
-
+**Examples:** the examples are to be remade with each new major update iteration (with deletion of their old versions). For each example, a single JPG image is stored to track the development progress.
+1. A simple but accurate depiction of a character in anime style, Alice (as in "Alice in Wonderland" but NOT in Disney stylistics, but as a cute anime character).
+2. A semirealistic, cartoonish (as in "Clash of Clans" or Zynga's games) female elf with blonde hair in two braids and with thick bangs, wearing a silver circlet with a glossy transparent blue cabochon, a white dress with laces, gloves and white boots with golden elven-style trims.
+3. A stylized (as in World of Warcraft game) demon with large curbed horns, bull's head, vivid-red skin with scales and leather wings; his muscles and other anatomical details are exaggerated.
+Do not spend too much of time on those samples: focus on the accurate and clean representation, rather than developing in-depth. The examples are to show minimal bare capabilities at well-crafted and accurate imagery.
