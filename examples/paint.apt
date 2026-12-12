@@ -1,0 +1,6 @@
+brush gouache size=180 color=#386b5b opacity=1
+stroke pts="0,128 128,128 256,128 384,128 512,128"
+brush soft size=90 color=#254a43 opacity=.5
+stroke pts="0,360 128,340 256,360 384,340 512,360"
+brush pencil size=6 color=#d4a451 opacity=.7
+stroke pts="40,60 120,90 200,60 280,90 360,60 440,90"

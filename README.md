@@ -1,5 +1,7 @@
 ## Changelog
 
+- **0.3.0** — Added the agent-facing JSON CLI (persistent projects, atomic batches, build/validate/export/render/schema/doctor), the Wayfarer character recipe with layered garments and a 58-joint rig, protected-hand decimation, diagnostic CPU turntables, a real APainty painting adapter, compressed agent docs, explicit limitations, examples, CI, and CLI/character regression tests. Final example: 5,460 triangles, 0 glTF validator errors/warnings.
+
 - **0.2.0** — Began the executable Python core: explicit real-time/CGi resource profiles, continuous lofts and smooth implicit surfaces, topology and skin validation, budget-aware simplification, embedded-texture GLB and OBJ/MTL export, and regression tests.
 
 - **0.1.0** - ...

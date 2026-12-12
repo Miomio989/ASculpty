@@ -1,0 +1,24 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e .[dev]
+      - run: ruff check asculpty tests
+      - run: pytest
+      - name: CLI smoke
+        run: |
+          asculpty new smoke.json --preset empty
+          asculpty add lathe --name vase --options '{"profile":[[0,0.2],[0.4,0.25],[0.75,0.15]],"segments":24}' -p smoke.json
+          asculpty validate -p smoke.json
+          asculpty build -p smoke.json --out build --force
