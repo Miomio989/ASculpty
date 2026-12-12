@@ -63,8 +63,10 @@ def simplify(mesh: Mesh, target: int, budget=None, skeleton: Skeleton | None = N
     return result
 
 
-def simplify_region(mesh: Mesh, target: int, protected: np.ndarray, skeleton: Skeleton | None = None) -> Mesh:
-    """Preserve a high-detail region (hands) while reducing the rest; weld the shared border."""
+def simplify_region(mesh: Mesh, target: int, protected: np.ndarray, skeleton: Skeleton | None = None, share: float = 0.60) -> Mesh:
+    """Keep a high-detail region (face, hands) denser while reducing the rest; weld the shared border.
+
+    `share` caps the fraction of `target` triangles the protected region may keep (it is decimated down to it if larger)."""
     protected = np.asarray(protected, dtype=bool)
     if protected.shape != (len(mesh.faces),):
         raise ValueError("Protected mask must have one entry per face")
@@ -78,7 +80,7 @@ def simplify_region(mesh: Mesh, target: int, protected: np.ndarray, skeleton: Sk
                     mesh.joints, mesh.weights, name).clean()
 
     keep = subset(protected, mesh.name + ".protected")
-    keep_target = min(len(keep.faces), max(4, int(target * .60)))
+    keep_target = min(len(keep.faces), max(4, int(target * min(max(share, 0.05), 0.85))))
     if len(keep.faces) > keep_target:
         keep = simplify(keep, keep_target, None, skeleton, preserve_border=True, allow_open=True)
     rest_target = target - len(keep.faces)

@@ -95,18 +95,31 @@ def _eyes(ctx, name, eyes, style, skinned):
     return o, len(parts[0].positions)
 
 
+def _decimate_character(mesh, slots, target, detail):
+    """QEM decimation that spends `detail` of the budget on head + hands so faces and fingers survive low-poly budgets."""
+    from .simplify import simplify_region
+    keep = [i for i, n in enumerate(slots) if n == "head" or n.startswith(("hand_", "thumb_", "index_", "middle_", "ring_", "pinky_"))]
+    mask = np.isin(mesh.material_ids, keep) if mesh.material_ids is not None else np.zeros(len(mesh.faces), bool)
+    if detail <= 0 or not mask.any():
+        return core_simplify(mesh, target)
+    try:
+        return simplify_region(mesh, target, mask, None, share=detail)
+    except SculptError:                              # welded protected simplification failed: fall back to uniform QEM (never ship a broken mesh)
+        return core_simplify(mesh, target)
+
+
 @command("gen")
 def cmd_gen(ctx, a):
     kind = a.pos.pop(0) if a.pos else None
     if kind != "human":
-        fail("gen human [name=hero style=real|anime|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose cell= tris= skin=1 eyes=1 skincolor=#hex replace=1]")
+        fail("gen human [name=hero style=real|anime|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose cell= tris= facedetail=0.3 skin=1 eyes=1 skincolor=#hex replace=1]")
     s = ctx.scene
     style = a.enum("style", tuple(character.STYLES), "real")
     cgi = s.mode == "cgi"
     height = a.num("height", {"real": 1.75, "anime": 1.65, "chibi": 1.0}[style])
     name, sex, build = a.str("name", "hero"), a.enum("sex", ("n", "f", "m"), "n"), a.num("build", 0.5)
     fingers, pose = a.bool("fingers", cgi), a.enum("pose", ("apose", "tpose"), "apose")
-    cell = a.num("cell", height / (285 if fingers else 300 if cgi else 150))
+    cell = a.num("cell", height / (285 if fingers else 300 if cgi else 210))
     tris = a.int("tris", s.budget["triangles"] if not cgi else 0)
     do_skin, do_eyes, replace = a.bool("skin", True), a.bool("eyes", True), a.bool("replace", False)
     skin_col = parse_color(a.str("skincolor", "#e0ac8c"))
@@ -115,8 +128,10 @@ def cmd_gen(ctx, a):
     mesh, slots, _ = blobmod.build(ch["nodes"], cell, name)
     raw = len(mesh.faces)
     eyes_tris = 2 * 12 * 12 * 2 if do_eyes else 0
+    detail = a.num("facedetail", 0.30)              # share of the triangle budget kept for the head and hands (the readable parts)
     if tris and len(mesh.faces) > tris - eyes_tris:
-        mesh = core_simplify(mesh, max(500, int((tris - eyes_tris) * 0.97)))
+        target = max(500, int((tris - eyes_tris) * 0.97))
+        mesh = _decimate_character(mesh, slots, target, detail)
     ctx.material("skin", color=skin_col, roughness=0.65)
     o = ctx.add(name, mesh, slots, {sl: "skin" for sl in slots}, replace=replace)
     s.blobs[name] = {"nodes": ch["nodes"], "cell": cell}
