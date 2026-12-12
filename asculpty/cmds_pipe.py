@@ -388,7 +388,18 @@ def _items(ctx, objs, mode, pose, bone):
                 sel = mid == k
                 yr[sel] = (fy[sel].min() - 1e-4, fy[sel].max() + 1e-4)
             sf = np.array([float(mt.get("soft") or 0.0) for mt in mats])
-            extra = dict(color2=c2[fs], yr=yr, gloss=gl[fs], shine=sh[fs], gid=mid, soft=sf[fs])
+            gm = np.array([0.0 if (mt.get("gradmode") or "linear") == "linear" else 1.0 for mt in mats])
+            gc = np.zeros((len(m.faces), 3), np.float32)
+            gr = np.ones(len(m.faces), np.float32)
+            triP = P_[m.faces]
+            cent = triP.mean(axis=1)
+            for k in np.unique(fs):                          # radial gradient: centre = region centroid, radius = farthest vertex
+                if gm[k]:
+                    sel = fs == k
+                    c = cent[sel].mean(axis=0)
+                    gc[sel] = c
+                    gr[sel] = max(float(np.linalg.norm(triP[sel].reshape(-1, 3) - c, axis=1).max()), 1e-4)
+            extra = dict(color2=c2[fs], yr=yr, gloss=gl[fs], shine=sh[fs], gid=mid, soft=sf[fs], gmode=gm[fs], gc=gc, gr=gr)
         scalar = None
         if mode == "weights":
             if m.weights is None or not s.rig:
@@ -464,10 +475,26 @@ def cmd_view(ctx, a):
         s.pose = saved
         img = render.sheet(ims)
     elif which in ("sheet", "turn"):
-        names = render.SHEET if which == "sheet" else tuple(f"az{x}" for x in range(0, 360, 45))
+        default = list(render.SHEET) if which == "sheet" else [f"az{x}" for x in range(0, 360, 45)]
+        names = a.list("views", default)
         pb = np.concatenate([(it["positions"] if it["positions"] is not None else it["mesh"].positions) for it in items])
         bnds = focus or (pb.min(0), pb.max(0))
-        ims = [render.render(items, render.VIEWS[v] if v in render.VIEWS else (float(v[2:]), 12), size, mode, persp=persp, bounds=bnds, **toon_kw) for v in names]
+
+        def _ang(v):
+            if v in render.VIEWS:
+                return render.VIEWS[v]
+            if v.startswith("az"):
+                try:
+                    return (float(v[2:]), 12)
+                except ValueError:
+                    pass
+            fail(f"view '{v}': use {'|'.join(render.VIEWS)} or azDEG")
+        ims = [render.render(items, _ang(v), size, mode, persp=persp, bounds=bnds, **toon_kw) for v in names]
+        if a.has("inset"):                              # append a close-up panel (face/hand/...) to the sheet
+            fb = _focus_bounds(ctx, items, a.str("inset"), a.num("fr", 0.0))
+            ims.append(render.render(items, render.VIEWS["3q"], size, mode, persp=persp, bounds=fb, **toon_kw))
+            from PIL import ImageDraw
+            ImageDraw.Draw(ims[-1]).text((8, 6), a.str("inset"), fill=(30, 30, 40))
         img = render.sheet(ims)
     else:
         if which not in render.VIEWS and not which.startswith("az"):

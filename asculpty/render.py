@@ -90,7 +90,7 @@ def soup(items):
 def _extras(items):
     """Per-face toon attributes: second (bottom) colour, gradient height range, gloss, hair-shine flag, line-group id."""
     C2, YR, GL, SH, GID = [], [], [], [], []
-    SF = []
+    SF, GM, GC, GR = [], [], [], []
     for gi, it in enumerate(items):
         nf = len(it["mesh"].faces)
         SF.append(np.broadcast_to(np.asarray(it.get("soft", 0.0), np.float32), (nf,)))
@@ -103,7 +103,10 @@ def _extras(items):
         GL.append(np.broadcast_to(np.asarray(it.get("gloss", 0.0), np.float32), (nf,)))
         SH.append(np.broadcast_to(np.asarray(it.get("shine", 0.0), np.float32), (nf,)))
         GID.append(np.asarray(it["gid"], np.int64) + gi * 1000 if it.get("gid") is not None else np.full(nf, gi * 1000, np.int64))
-    return tuple(np.concatenate(x) for x in (C2, YR, GL, SH, GID, SF))
+        GM.append(np.broadcast_to(np.asarray(it.get("gmode", 0.0), np.float32), (nf,)))
+        GC.append(np.broadcast_to(np.asarray(it.get("gc", [0.0, 0.0, 0.0]), np.float32), (nf, 3)))
+        GR.append(np.broadcast_to(np.asarray(it.get("gr", 1.0), np.float32), (nf,)))
+    return tuple(np.concatenate(x) for x in (C2, YR, GL, SH, GID, SF, GM, GC, GR))
 
 
 def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93, 0.94, 0.95), margin=0.08, bounds=None, aspect=None, label=True,
@@ -158,9 +161,10 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
     nv = np.stack((n @ r, n @ u, -(n @ f)), -1)             # view space: x right, y up, z toward the viewer
     base = C[t].astype(np.float32)
     if mode == "toon":
-        C2, YR, GL, SH, GID, _SF = _extras(items)
+        C2, YR, GL, SH, GID, _SF, GM, GC, GR = _extras(items)
         wy = P[tri[..., 0], 1] * b0[..., 0] + P[tri[..., 1], 1] * b1[..., 0] + P[tri[..., 2], 1] * b2[..., 0]
-        col = toon.shade(base, C2[t], wy, YR[t], GL[t], SH[t], nv, ss=ss)
+        wp = P[tri[..., 0]] * b0 + P[tri[..., 1]] * b1 + P[tri[..., 2]] * b2
+        col = toon.shade(base, C2[t], wy, YR[t], GL[t], SH[t], nv, ss=ss, wp=wp, gmode=GM[t], gc=GC[t], gr=GR[t])
         img = np.where(hit[..., None], col, img)
         if lw > 0:
             fnw = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])

@@ -161,10 +161,11 @@ def cmd_mat(ctx, a):
         return
     name = a.pos[0] if a.pos else a.str("name")
     if not name:
-        fail("mat NAME [color=#hex grad=#hex(bottom colour, toon) shine=0|1 gloss=0..1 soft=0..1(toon normal smoothing) rough=0..1 metal=0..1] | mat list | mat assign NAME [obj] [sel=@]")
+        fail("mat NAME [color=#hex grad=#hex(bottom colour, toon) gradmode=linear|radial shine=0|1 gloss=0..1 soft=0..1(toon normal smoothing) rough=0..1 metal=0..1] | mat list | mat assign NAME [obj] [sel=@]")
     c, g = a.str("color"), a.str("grad")
     ctx.material(name, color=parse_color(c) if c else None, roughness=a.num("rough"), metallic=a.num("metal"),
-                 grad=parse_color(g) if g else None, shine=a.num("shine"), gloss=a.num("gloss"), soft=a.num("soft"))
+                 grad=parse_color(g) if g else None, gradmode=a.enum("gradmode", ("linear", "radial"), None),
+                 shine=a.num("shine"), gloss=a.num("gloss"), soft=a.num("soft"))
     for k in ("rough", "metal"):
         v = ctx.scene.mats[name]["roughness" if k == "rough" else "metallic"]
         if not 0 <= v <= 1:

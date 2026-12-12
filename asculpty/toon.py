@@ -31,11 +31,15 @@ def _smooth(e0, e1, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def shade(base, base2, wy, yr, gloss, shine, nv, ss=3):
+def shade(base, base2, wy, yr, gloss, shine, nv, ss=3, wp=None, gmode=None, gc=None, gr=None):
     """Per-pixel cel colour. base/base2: (H,W,3) top/bottom colour; wy: world height; yr: (H,W,2) gradient range;
     gloss/shine: (H,W) material factors; nv: view-space unit normals (x right, y up, z toward the viewer)."""
     span = np.maximum(yr[..., 1] - yr[..., 0], 1e-6)
     t = _smooth(0.0, 1.0, (wy - yr[..., 0]) / span)[..., None]
+    if gmode is not None and wp is not None and (gmode > 0.5).any():   # radial: top colour at the region centre, bottom at its rim
+        d = np.linalg.norm(wp - gc, axis=-1)
+        tr = _smooth(0.0, 1.0, 1.0 - np.clip(d / np.maximum(gr, 1e-6), 0.0, 1.0))[..., None]
+        t = np.where((gmode > 0.5)[..., None], tr, t)
     col = (base2 * (1 - t) + base * t).astype(np.float32)
     ndl = nv @ KEY
     b1 = _smooth(LIT_T - SOFT, LIT_T + SOFT, ndl)[..., None]

@@ -160,3 +160,33 @@ def test_hard_specular_is_tinted_gloss_not_a_white_hole():
                      np.array([[0.9]]), np.array([[0.0]]), nv)[0, 0]
     assert out.max() < 0.80                                       # gloss reads as painted sheen, not a near-white dot
     assert out.max() > boot.max()                                 # ...but still a highlight
+
+
+def test_radial_gradient_centre_vs_rim():
+    import numpy as np
+
+    from asculpty import toon
+    top = np.array([1.0, 0.5, 0.0], np.float32)
+    bot = np.array([0.2, 0.0, 0.0], np.float32)
+    nv = np.array([0.0, 0.0, 1.0], np.float32)[None, None]
+    gc = np.zeros((1, 1, 3), np.float32)
+    gr = np.ones((1, 1), np.float32)
+    gm = np.ones((1, 1), np.float32)
+    centre = np.zeros((1, 1, 3), np.float32)
+    rim = np.array([1.0, 0.0, 0.0], np.float32)[None, None]
+    kw = dict(gloss=np.zeros((1, 1)), shine=np.zeros((1, 1)), gmode=gm, gc=gc, gr=gr)
+    c0 = toon.shade(top[None, None], bot[None, None], np.array([[0.5]]), np.array([[[0.0, 1.0]]]), nv=nv, wp=centre, **kw)[0, 0]
+    c1 = toon.shade(top[None, None], bot[None, None], np.array([[0.5]]), np.array([[[0.0, 1.0]]]), nv=nv, wp=rim, **kw)[0, 0]
+    assert c0[0] > c1[0] + 0.2                          # centre keeps the bright top colour, rim fades to the bottom colour
+
+
+def test_sheet_views_and_inset(session, tmp_path):
+    out = tmp_path / "sheet.jpg"
+    assert session("new mode=cgi")[0] == 0
+    code, msg = session(f"sphere name=s r=0.5 seg=20 mat=skin ; mat skin color=#ff8800 grad=#7a2a00 gradmode=radial ; "
+                        f"view sheet mode=toon views=front,3q,left inset=0,0,0 fr=0.6 size=200 ss=2 out={out}")
+    assert code == 0, msg
+    assert out.exists() and out.stat().st_size > 1000
+    from PIL import Image
+    im = Image.open(out)
+    assert im.width > im.height                         # 3 full panels + 1 inset laid out horizontally
