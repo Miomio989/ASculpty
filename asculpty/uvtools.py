@@ -28,7 +28,7 @@ def smart_unwrap(mesh, angle=66.0, margin=0.006, max_chart_aspect=None):
     n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-20)
     a, b = face_adjacency(mesh)
     nbr = [[] for _ in range(nf)]
-    for x, y in zip(a, b):
+    for x, y in zip(a, b, strict=False):
         nbr[x].append(y)
         nbr[y].append(x)
     cosl = np.cos(np.radians(angle))

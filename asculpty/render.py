@@ -70,7 +70,7 @@ def rasterize(sx, sy, z, F, W, H):
 
 def soup(items):
     """items: list of dict(mesh, positions=None, color=(3,) | per-face colors, scalar=per-vertex scalar|None) -> arrays."""
-    P, F, C, S, UV, FM = [], [], [], [], [], []
+    P, F, C, S, UV, _FM = [], [], [], [], [], []
     off = 0
     for it in items:
         m = it["mesh"]
@@ -178,8 +178,8 @@ def _pixel_edge(sx, sy, tri, bar, width):
     area = np.abs((x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0])) + 1e-9
     near = np.full(area.shape, np.inf)
     for k in range(3):
-        j, l = (k + 1) % 3, (k + 2) % 3
-        edge_len = np.hypot(x[j] - x[l], y[j] - y[l]) + 1e-9
+        j, m = (k + 1) % 3, (k + 2) % 3
+        edge_len = np.hypot(x[j] - x[m], y[j] - y[m]) + 1e-9
         near = np.minimum(near, bar[..., k] * area / edge_len)       # distance to the edge opposite vertex k
     return near < width
 

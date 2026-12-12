@@ -26,7 +26,7 @@ def split_script(text: str) -> list[list[str]]:
         def end_token():
             nonlocal token, has
             if has:
-                current.append(token)
+                current.append(token)  # noqa: B023  (closure is rebuilt for every line, so late binding is intended)
             token, has = "", False
 
         i = 0

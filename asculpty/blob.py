@@ -9,7 +9,6 @@ Evaluation is restricted to each node's bounding box (+ blend margin), so 60-nod
 import numpy as np
 
 from .errors import SculptError
-from .mesh import Mesh
 from .surface import Field, smooth_min
 
 TYPES = ("sphere", "ell", "capsule", "box")
@@ -28,9 +27,13 @@ def expand(nodes):
             m = dict(n, sym=None, tag=_flip_tag(n.get("tag", "body")))
             for key in ("c", "a", "b"):
                 if key in m:
-                    v = list(m[key]); v[ax] = -v[ax]; m[key] = v
+                    v = list(m[key])
+                    v[ax] = -v[ax]
+                    m[key] = v
             if "ax" in m:
-                R = np.array(m["ax"], float); R[:, ax] *= -1; m["ax"] = R.tolist()
+                R = np.array(m["ax"], float)
+                R[:, ax] *= -1
+                m["ax"] = R.tolist()
             out.append(m)
     return out
 

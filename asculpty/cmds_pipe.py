@@ -11,14 +11,14 @@ from . import humanoid as character
 from . import render, tools, uvtools
 from . import skinning as rig
 from .args import fail
-from .session import command
 from .ctx import hex_rgb, parse_color
 from .errors import SculptError
 from .export import export as core_export
 from .materials import Material
-from .mesh import Mesh, Skeleton
+from .mesh import Mesh
 from .operations import lathe, rotation_matrix
 from .profiles import Budget
+from .session import command
 from .simplify import simplify as core_simplify
 from .validation import audit
 
@@ -67,7 +67,7 @@ def cmd_blob(ctx, a):
         mesh, slots, info = blobmod.build(B[name]["nodes"], cell, out)
         if tris and len(mesh.faces) > tris:
             mesh = core_simplify(mesh, tris)
-        o = ctx.add(out, mesh, slots, {s: "default" for s in slots}, replace=a.bool("replace", False))
+        ctx.add(out, mesh, slots, {s: "default" for s in slots}, replace=a.bool("replace", False))
         ctx.say(f"{out}: {len(mesh.faces)} tris, shells={tools.shells(mesh)[0]}, regions={' '.join(slots)}")
 
 
@@ -350,7 +350,7 @@ def cmd_view(ctx, a):
     out = Path(a.str("out", f"out/{which}.png"))
     items = _items(ctx, objs, mode, pose or which == "poses", bone)
     if which == "poses":
-        skel = s.skeleton()
+        s.skeleton()
         if not s.rig:
             fail("no rig to pose")
         base = _items(ctx, objs, mode, False, bone)

@@ -50,8 +50,10 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     bw = 0.85 + 0.35 * build                        # body mass
     fem, mal = sex == "f", sex == "m"
     L = st["limb"]
-    Y = lambda y: y * sv
-    X = lambda x: x * sw
+    def Y(y):
+        return y * sv
+    def X(x):
+        return x * sw
     nodes = []
 
     def add(t, tag, k, sym=None, op="add", **kw):
@@ -60,7 +62,8 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
             n["sym"] = "x"
         nodes.append(n)
 
-    P = lambda *v: [float(x) for x in v]
+    def P(*v):
+        return [float(x) for x in v]
     # ---------------- head ----------------
     eye_y = chin + 0.118 * hs
     eye_x, eye_r = 0.034 * hs * (1.15 if style != "real" else 1.0), st["eye"] * hs
@@ -74,7 +77,7 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     add("ell", "head", 0.012 * hs, c=P(0.080 * hs, eye_y - 0.004 * hs, -0.012 * hs), r=P(0.009 * hs, 0.034 * hs, 0.021 * hs), sym=True)   # ears
     add("sphere", "head", 0.012 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.005 * hs), r=eye_r * 1.18, sym=True)            # sockets (eyeballs sit inside)
     # ---------------- neck / torso ----------------
-    sh_y = Y(1.40)
+    Y(1.40)
     neck_top, neck_bot = chin + 0.035 * hs, min(Y(1.43), chin - 0.01)
     nr = 0.050 * sw * st["neck"] * bw ** 0.4 * (0.92 if fem else 1)
     add("capsule", "neck", 0.025 * hs, a=P(0, neck_top, -0.018 * hs), b=P(0, neck_bot, -0.012), ra=nr, rb=nr * 1.1)
@@ -152,7 +155,8 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     add("capsule", "foot_l", 0.030 * hs, a=heel.tolist(), b=toe.tolist(), ra=0.040 * fs * L ** 0.3, rb=0.028 * fs * L ** 0.3, sym=True)
     # ---------------- skeleton (rest = pose above; rig rotations act about world axes through the joint) ----------------
     J = {}
-    joint = lambda name, parent, p: J.__setitem__(name, (parent, np.asarray(p, float)))
+    def joint(name, parent, p):
+        return J.__setitem__(name, (parent, np.asarray(p, float)))
     joint("hips", None, [0, hipy, 0])
     joint("spine", "hips", [0, Y(1.07), 0])
     joint("chest", "spine", [0, Y(1.22), 0])

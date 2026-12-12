@@ -6,11 +6,11 @@ import numpy as np
 
 from . import prims, tools
 from .args import fail
-from .session import command
-from .ctx import hex_rgb, parse_color
+from .ctx import parse_color
 from .expr import compile_expr
 from .operations import lathe, rotation_matrix
 from .project import TIERS, budget_for
+from .session import command
 from .simplify import simplify as core_simplify
 
 AX = {"x": 0, "y": 1, "z": 2}

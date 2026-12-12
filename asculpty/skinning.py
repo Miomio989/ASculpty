@@ -5,7 +5,7 @@ the joint, expressed in the REST-pose world axes: -X = character's left, +Y up, 
 Example: `pose forearm.L rot=110,0,0` bends the left elbow so the forearm swings forward.
 """
 import numpy as np
-from scipy.sparse import csr_matrix, diags
+from scipy.sparse import diags
 
 from .operations import rotation_matrix
 from .tools import adjacency
@@ -74,8 +74,6 @@ def pose_transforms(skel, pose):
     n = len(skel.names)
     idx = {name: i for i, name in enumerate(skel.names)}
     D = [None] * n
-    for i in range(n):                                   # parents precede children in all our skeletons; fall back to a sort
-        pass
     order = _topological(skel.parents)
     for i in order:
         p = skel.parents[i]
@@ -134,7 +132,8 @@ POSES = {
 
 def _flip(pose):
     """Presets were authored facing +Z; conjugating by a 180 degree Y turn negates the X and Z rotation components."""
-    f = lambda v: [-v[0], v[1], -v[2]]
+    def f(v):
+        return [-v[0], v[1], -v[2]]
     return {b: (f(v) if isinstance(v, list) else {"rot": f(v["rot"]), "loc": f(v["loc"])}) for b, v in pose.items()}
 
 
