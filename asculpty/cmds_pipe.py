@@ -381,7 +381,7 @@ def _items(ctx, objs, mode, pose, bone):
         mats = [s.mats.get(o.material_of(sl), s.mats["default"]) for sl in o.slots]
         cols = np.array([hex_rgb(mt["color"]) for mt in mats])
         fs = np.clip(ctx.face_slots(o), 0, len(cols) - 1)
-        col = cols[fs] if mode in ("mat", "toon") else None
+        col = cols[fs] if mode in ("mat", "toon", "pbr") else None
         pos = rig.skin_positions(m, skel, s.pose) if skel is not None and m.weights is not None else None
         extra = {}
         if mode == "toon":
@@ -410,6 +410,9 @@ def _items(ctx, objs, mode, pose, bone):
                     gc[sel] = c
                     gr[sel] = max(float(np.linalg.norm(triP[sel].reshape(-1, 3) - c, axis=1).max()), 1e-4)
             extra = dict(color2=c2[fs], yr=yr, gloss=gl[fs], shine=sh[fs], gid=mid, soft=sf[fs], gmode=gm[fs], gc=gc, gr=gr)
+        if mode == "pbr":
+            extra = dict(rough=np.array([float(mt.get("roughness", 0.6)) for mt in mats])[fs],
+                         metal=np.array([float(mt.get("metallic", 0.0)) for mt in mats])[fs])
         scalar = None
         if mode == "weights":
             if m.weights is None or not s.rig:
@@ -460,7 +463,7 @@ def cmd_view(ctx, a):
     persp = a.num("persp", 0.0)
     ext = a.str("fmt", "png")
     out = Path(a.str("out", f"out/{which}.{ext}"))
-    toon_kw = dict(lw=a.num("ink", 1.0), ss=a.int("ss", 3 if mode == "toon" else 2), label=a.bool("label", mode != "toon"), show_scale=a.bool("scale", mode != "toon"))
+    toon_kw = dict(lw=a.num("ink", 1.0), ss=a.int("ss", 3 if mode == "toon" else 2), label=a.bool("label", mode not in ("toon", "pbr")), show_scale=a.bool("scale", mode not in ("toon", "pbr")), floor=a.bool("floor", False))
     if a.has("bg"):
         toon_kw["bg"] = hex_rgb(parse_color(a.str("bg")))
     items = _items(ctx, objs, mode, pose or which == "poses", bone)
@@ -491,14 +494,10 @@ def cmd_view(ctx, a):
         bnds = focus or (pb.min(0), pb.max(0))
 
         def _ang(v):
-            if v in render.VIEWS:
-                return render.VIEWS[v]
-            if v.startswith("az"):
-                try:
-                    return (float(v[2:]), 12)
-                except ValueError:
-                    pass
-            fail(f"view '{v}': use {'|'.join(render.VIEWS)} or azDEG")
+            try:
+                return render.parse_view(v)
+            except ValueError:
+                fail(f"view '{v}': use {'|'.join(render.VIEWS)} or azDEG[elDEG] (e.g. az200el25)")
         ims = [render.render(items, _ang(v), size, mode, persp=persp, bounds=bnds, **toon_kw) for v in names]
         if a.has("inset"):                              # append a close-up panel (face/hand/...) to the sheet
             fb = _focus_bounds(ctx, items, a.str("inset"), a.num("fr", 0.0))
@@ -510,9 +509,11 @@ def cmd_view(ctx, a):
             ImageDraw.Draw(ims[-1]).text((8, 6), a.str("ilabel", a.str("inset")), fill=(30, 30, 40))
         img = render.sheet(ims)
     else:
-        if which not in render.VIEWS and not which.startswith("az"):
-            fail(f"view: front|back|left|right|top|bottom|3q|sheet|turn|poses  (got '{which}')")
-        img = render.render(items, render.VIEWS[which] if which in render.VIEWS else (float(which[2:]), 12), size, mode, persp=persp, bounds=focus, **toon_kw)
+        try:
+            ang = render.parse_view(which)
+        except ValueError:
+            fail(f"view: front|back|left|right|top|bottom|3q|sheet|turn|poses|azDEG[elDEG]  (got '{which}')")
+        img = render.render(items, ang, size, mode, persp=persp, bounds=focus, **toon_kw)
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.suffix.lower() in (".jpg", ".jpeg"):
         img.convert("RGB").save(out, quality=a.int("quality", 95), subsampling=0, optimize=True)

@@ -10,13 +10,14 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from . import toon
+from . import pbr, toon
+from .raster import rasterize
 
 # camera azimuth/elevation; the repo convention is -Z forward, so the "front" camera sits at -Z looking toward +Z
 VIEWS = {"front": (180, 0), "back": (0, 0), "left": (-90, 0), "right": (90, 0), "top": (0, 90), "bottom": (0, -90),
          "3q": (215, 14), "hero": (204, 5), "3qb": (35, 14), "3ql": (145, 14)}
 SHEET = ("front", "3q", "left", "back")
-MODES = ("clay", "normal", "mat", "wire", "weights", "uv", "flat", "toon")
+MODES = ("clay", "normal", "mat", "wire", "weights", "uv", "flat", "toon", "pbr")
 PALETTE = np.array([[0.89, 0.35, 0.33], [0.35, 0.62, 0.89], [0.45, 0.78, 0.40], [0.93, 0.72, 0.25], [0.66, 0.45, 0.85], [0.30, 0.78, 0.76],
                     [0.92, 0.52, 0.70], [0.60, 0.60, 0.60], [0.80, 0.50, 0.30], [0.50, 0.55, 0.90]])
 
@@ -39,39 +40,6 @@ def camera_basis(az, el):
     return pos, r, u, f
 
 
-def rasterize(sx, sy, z, F, W, H):
-    zbuf = np.full((H, W), np.inf, np.float32)
-    tid = np.full((H, W), -1, np.int32)
-    bar = np.zeros((H, W, 3), np.float32)
-    x0, x1, x2 = sx[F[:, 0]], sx[F[:, 1]], sx[F[:, 2]]
-    y0, y1, y2 = sy[F[:, 0]], sy[F[:, 1]], sy[F[:, 2]]
-    area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
-    bx0 = np.maximum(np.floor(np.minimum(np.minimum(x0, x1), x2)), 0).astype(int)
-    bx1 = np.minimum(np.ceil(np.maximum(np.maximum(x0, x1), x2)), W - 1).astype(int)
-    by0 = np.maximum(np.floor(np.minimum(np.minimum(y0, y1), y2)), 0).astype(int)
-    by1 = np.minimum(np.ceil(np.maximum(np.maximum(y0, y1), y2)), H - 1).astype(int)
-    z0, z1, z2 = z[F[:, 0]], z[F[:, 1]], z[F[:, 2]]
-    for i in np.flatnonzero((np.abs(area) > 1e-12) & (bx1 >= bx0) & (by1 >= by0)):
-        xs = np.arange(bx0[i], bx1[i] + 1) + 0.5
-        ys = (np.arange(by0[i], by1[i] + 1) + 0.5)[:, None]
-        a = area[i]
-        w0 = ((x1[i] - xs) * (y2[i] - ys) - (x2[i] - xs) * (y1[i] - ys)) / a
-        w1 = ((x2[i] - xs) * (y0[i] - ys) - (x0[i] - xs) * (y2[i] - ys)) / a
-        w2 = 1 - w0 - w1
-        ins = (w0 >= 0) & (w1 >= 0) & (w2 >= 0)
-        if not ins.any():
-            continue
-        d = w0 * z0[i] + w1 * z1[i] + w2 * z2[i]
-        sl = (slice(by0[i], by1[i] + 1), slice(bx0[i], bx1[i] + 1))
-        upd = ins & (d < zbuf[sl])
-        if not upd.any():
-            continue
-        zbuf[sl][upd] = d[upd]
-        tid[sl][upd] = i
-        bar[sl][upd] = np.stack((w0 + 0 * ys, w1 + 0 * ys, w2 + 0 * ys), -1)[upd]
-    return tid, bar, zbuf
-
-
 def soup(items):
     """items: list of dict(mesh, positions=None, color=(3,) | per-face colors, scalar=per-vertex scalar|None) -> arrays."""
     P, F, C, S, UV, _FM = [], [], [], [], [], []
@@ -87,6 +55,27 @@ def soup(items):
         UV.append(m.uv if m.uv is not None else np.full((len(m.faces), 3, 2), np.nan, np.float32))
         off += len(p)
     return np.concatenate(P), np.concatenate(F), np.concatenate(C), np.concatenate(S), np.concatenate(UV)
+
+
+def _pbr_attrs(items):
+    """Per-face roughness / metalness for `mode=pbr` (defaults: dielectric, rough 0.6)."""
+    R, M = [], []
+    for it in items:
+        nf = len(it["mesh"].faces)
+        R.append(np.broadcast_to(np.asarray(it.get("rough", 0.6), np.float32), (nf,)))
+        M.append(np.broadcast_to(np.asarray(it.get("metal", 0.0), np.float32), (nf,)))
+    return np.concatenate(R), np.concatenate(M)
+
+
+def parse_view(v):
+    """'front' | '3q' | ... or 'az215' / 'az215el30' / 'az-40el-10' -> (azimuth, elevation) degrees."""
+    import re
+    if v in VIEWS:
+        return VIEWS[v]
+    m = re.fullmatch(r"az(-?\d+(?:\.\d+)?)(?:el(-?\d+(?:\.\d+)?))?", v)
+    if not m:
+        raise ValueError(v)
+    return float(m.group(1)), float(m.group(2) or 12)
 
 
 def _extras(items):
@@ -112,7 +101,7 @@ def _extras(items):
 
 
 def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93, 0.94, 0.95), margin=0.08, bounds=None, aspect=None, label=True,
-           show_scale=True, tag_color=None, lw=1.0):
+           show_scale=True, tag_color=None, lw=1.0, floor=False):
     """Render one view -> PIL.Image. `bounds` (lo, hi) fixes framing so several views/poses are comparable."""
     P, F, C, S, UV = soup(items)
     az, el = VIEWS[view] if isinstance(view, str) else view
@@ -132,6 +121,7 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
         W, H = Wp * ss, Hp * ss
     q = P - ctr
     vx, vy, vz = q @ r, q @ u, q @ f
+    dist = 0.0
     if persp > 0:
         dist = np.linalg.norm(hi - lo) / (2 * math.tan(math.radians(persp) / 2)) + 0.0
         k = dist / np.maximum(dist + vz, 1e-3)
@@ -175,8 +165,13 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
                 n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-20)
     r32, u32, f32 = r.astype(np.float32), u.astype(np.float32), f.astype(np.float32)
     nv = np.stack((n @ r32, n @ u32, -(n @ f32)), -1)             # view space: x right, y up, z toward the viewer
-    del n
     base = C[t].astype(np.float32)
+    if mode == "pbr":                                              # physically-inspired shading (see pbr.py): full image incl. floor
+        R_, M_ = _pbr_attrs(items)
+        pbr_img = pbr.render_pbr(P=P, F=F, tri=tri, b0=b0, b1=b1, b2=b2, hit=hit, zb=zb, base=base, rough=R_[t], metal=M_[t], n_world=n,
+                                 cam=(ctr, r, u, f, dist), bg=bg, lo=lo, hi=hi, ss=ss, scale=scale, floor=floor)
+        hit = np.ones_like(hit)
+    del n
     if mode == "toon":
         C2, YR, GL, SH, GID, _SF, GM, GC, GR = _extras(items)
         wy = P32[tri[..., 0], 1] * b0[..., 0]
@@ -201,6 +196,8 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
         if lw > 0:
             img = toon.ink(img, col, hit, zb, gid_t, fnw_t, extent, ss, Hp, lw, no_crease=soft)
         del col, gid_t, fnw_t, soft
+    elif mode == "pbr":
+        col = pbr_img
     elif mode == "normal":
         col = nv * 0.5 + 0.5
     else:
