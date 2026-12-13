@@ -19,5 +19,5 @@ Treat `review_required` in every report as a mandatory checklist, not a formalit
 ## Known weak spots (0.9.0 examples)
 - **Demon not built yet.** Alice (anime) and Elf (toon) exist; the bull-headed, winged, scaled demon from the repo brief still needs horns, wings and a scale pattern tool.
 - **Elf:** lace is geometry (scalloped tiers), not an openwork pattern; thin gold scrollwork cannot be drawn with `stroke` (toon ink swallows it), so trims are bands/stripes; the braid is a chunky `links` plait (readable at sheet scale, not a hair-strand sculpt); the skirt is a flared shell, not a fully simulated cloth drape; the toon head is a first pass (round, soft, wide-set eyes) and not yet a likeness-grade sculpt.
-- **Alice (unchanged since 0.8.0):** hair locks are still blobby, the shoulder sleeve shows a gap at the armpit in the 3/4 view, hands are relaxed finger bundles.
+- **Alice:** the shoulder skin window is fixed in 0.9.0 (the puff-sleeve volume now fully covers the deltoid); hair locks are still blobby and hands are relaxed finger bundles.
 - Shoes/boots are offset shells of the foot, so toe silhouettes are clog-like; a modelled last/sole is still missing.
