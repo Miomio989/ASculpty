@@ -36,7 +36,7 @@ def cmd_blob(ctx, a):
             ctx.say(f"{k}: {len(b['nodes'])} nodes" + "".join(f"\n  {i}. {n['op']} {n['t']} tag={n.get('tag')} k={n['k']}" for i, n in enumerate(b["nodes"])))
         return
     if sub not in ("new", "add", "mesh", "del", "clear"):
-        fail("blob new NAME | blob add NAME sphere|ell|capsule|box ... | blob mesh NAME [cell= tris=] | blob list | blob del NAME | blob clear NAME")
+        fail("blob new NAME | blob add NAME sphere|ell|capsule|box ... | blob mesh NAME [cell= tris= refine=0|1|2] | blob list | blob del NAME | blob clear NAME")
     name = a.pos.pop(0) if a.pos else fail("blob needs a NAME")
     if sub == "new":
         B[name] = {"nodes": [], "cell": 0.015}
@@ -74,6 +74,10 @@ def cmd_blob(ctx, a):
     elif sub == "mesh":
         cell, tris, out = a.num("cell", B[name].get("cell", 0.015)), a.int("tris"), a.str("name", name)
         mesh, slots, info = blobmod.build(B[name]["nodes"], cell, out)
+        lv = a.int("refine", 0)                       # refine=N: N x midpoint split + snap onto the exact SDF (detail beyond the grid limit)
+        if lv:
+            from . import refine as refinemod
+            mesh, slots = refinemod.refine(B[name]["nodes"], mesh, cell, min(lv, 2))
         if tris and len(mesh.faces) > tris:
             mesh = core_simplify(mesh, tris)
         ctx.add(out, mesh, slots, {s: "default" for s in slots}, replace=a.bool("replace", False))
