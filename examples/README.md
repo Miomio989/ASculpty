@@ -27,11 +27,12 @@ asculpty session check                        # structural gate (must pass)
 ```
 The script ends with the `view sheet ... out=examples/<id>.jpg` render.
 
-## Current set (iteration 0.7.0)
-Built now: **alice**. Planned for this iteration, not built yet: **elf** and **demon** (they are not in `manifest.json`; a test enforces that the manifest matches the files on disk).
-- **alice** — cute anime Alice (Alice in Wonderland, non-Disney): blonde hair + black Alice band,
+## Current set (iteration 0.9.0)
+Built now: **alice**, **elf**. Planned, not built yet: **demon** (it is not in `manifest.json`; a test enforces that the manifest matches the files on disk).
+- **alice** - cute anime Alice (Alice in Wonderland, non-Disney): blonde hair + black Alice band,
   blue dress, white pinafore apron, white stockings, black Mary Janes.
-- **elf** — semi-realistic cartoonish (Clash of Clans / Zynga register) blonde elf: two braids + thick
-  bangs, silver circlet with a glossy blue cabochon, white lace dress, gloves, white boots with gold elven trim.
-- **demon** — World-of-Warcraft-stylized demon: bull head, large curved horns, vivid red scaled skin,
+- **elf** - semi-realistic cartoon (Clash of Clans / Zynga register) blonde elf (`gen human style=toon ears=pointed`): thick bangs, two plaited
+  braids (`braid`), silver circlet with a glossy blue cabochon, white dress with two scalloped lace tiers and a gold sash, long white gloves with gold
+  cuffs, white knee-high boots with gold cuff / front stripe / toe cap.
+- **demon** - (to do) World-of-Warcraft-stylized demon: bull head, large curved horns, vivid red scaled skin,
   leather wings, exaggerated musculature.

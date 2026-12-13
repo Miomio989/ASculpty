@@ -1,5 +1,6 @@
 ## Changelog
 
+- **0.9.0** - Elf example built (new `toon` body style, `braid` command for plaited hair, lace dress, gloves, trimmed boots, circlet with cabochon); blob meshing now drops sealed cavities so unions/carves cannot leave invalid inside-out shells; tests and docs updated. The demon example is still to do.
 - **0.8.0** -  - The very early, pre-alpha version. It requires to be improved drastically, with re-implemented features for a better quality of results.
 
 ---

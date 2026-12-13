@@ -137,6 +137,18 @@ def test_alice_example_builds_clean(session, capsys):
     assert session("info")[1].count("skin=yes") == 0                  # static: no skin weights on any object
 
 
+def test_elf_example_builds_clean(session, capsys):
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "examples" / "elf.asc"
+    assert session("new mode=cgi tris=500000")[0] == 0
+    assert cli.main(["session", "run", str(script)]) == 0, capsys.readouterr().out[-600:]
+    capsys.readouterr()
+    code, out = session("check")
+    assert "[FAIL]" not in out, out                                   # includes the sealed-cavity gate on the hair blob
+    assert "shells=1" in session("info hair")[1]                      # hair + both plaits are one continuous watertight blob
+    assert "[PASS] hair" in out
+
+
 def test_cut_skirt_stroke_commands(session):
     assert session("new mode=cgi")[0] == 0
     code, out = session("plane name=p size=1 seg=10 ; cut p where=\"x-0.013\" keep=pos mat=a ; "

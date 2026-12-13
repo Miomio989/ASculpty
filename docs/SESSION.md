@@ -10,7 +10,7 @@ Interactive sculpting for AI agents: `asculpty session CMD ...` (or `asculpty-se
 - Realtime mode = hard triangle budget (tier or `tris=`): `check` fails the scene when exceeded. `mode cgi` = high budget, 4k textures.
 
 ## Workflow
-1. `gen human name=hero style=real|anime|chibi sex=n|f|m build=0.5 [height= fingers=0|1 pose=apose|tpose ears=round|pointed tris= cell= facedetail=0.3 polish=3]` -> ONE watertight skinned body + separate eyes + rig. Or build props by hand (below).
+1. `gen human name=hero style=real|anime|toon|chibi sex=n|f|m build=0.5 [height= fingers=0|1 pose=apose|tpose ears=round|pointed tris= cell= facedetail=0.3 polish=3]` -> ONE watertight skinned body + separate eyes + rig. Or build props by hand (below).
 2. `view sheet` (front, 3q, left, back) after every few commands; `view front mode=wire` for topology; `view poses` for deformation; `view mode=weights bone=upper_arm.L`.
 3. Shape: `select` + `move|rot|scale ... sel=@ falloff=R sym=x`, `sculpt`, `smooth`, `deform`. Re-mesh blobs for big changes (`blob`).
 4. Dress: `select hero where="y>0.85 && y<1.3" ; clothe hero sel=@ name=shirt color=#c33 [thick=0 hide=1 offset= smooth=]` (shell inherits skin). Realtime garments: `thick=0 hide=1` (single layer, covered body faces removed).
@@ -61,3 +61,10 @@ Triangle meshes (no quad retopology). Blob bodies are uniform-resolution then QE
 - `skirt ... arc=a0,a1 fit=OBJ[,OBJ]`: `arc` (degrees about Y, x=cos z=sin, front=270) builds an open wrap (apron); `fit` takes several objects, so an apron fitted to `body,skirt` stays outside the dress folds.
 - `view sheet ... inset=face|x,y,z fr=0.17 iview=front|3q|... ilabel=TEXT`: the close-up panel is frontal for faces (a 3/4 face crop distorts features).
 - Anime eye: iris 66 deg, pupil 21 deg (thin sclera sliver), eye 72x96 tessellation in cgi; the lid line is painted by `face`, not modelled.
+
+## 0.9.0 additions
+- `gen human style=toon` (default 1.62 m): semi-realistic cartoon (Clash of Clans / Zynga register). Realistic face construction (nose, lips, brow ridge, ears) on a big head with full cheeks, big low-set eyes (iris 56 deg), chunky readable limbs. Use `ears=pointed` for elves (tips swept up and back, shorter and wider than `real`). Paint with `face BODY lashw=1.35 browh=1.05 smile=1.5`; tint lips with `stroke on=BODY pts=... mat=lip lift=0.0003` placed from `chin` (lips sit near chin+0.0205/0.0345 x head/0.23), never with a box selection (jagged edge).
+- `braid BLOB pts="x,y,z ..." r=halfwidth0,halfwidth1,.. [pitch=0.045 mode=links|plait|rope strands=3 flat=0.8 slant=48 side=1,0,0 k=0.0035 tag=hair sym=x]`: plaited braid swept along a spline, added to a blob so it fuses with the scalp (one watertight surface). `links` (default) = chunky leaf links alternating side and depth (reads clearly in toon shading); `plait` = thin strands interlaced over/under; `rope` = helix. `r` is the HALF width and tapers; `pitch` one weave period (use ~1.6-1.8 x half width); `side` = direction the braid is widest in. Finish the end with a small gold hair tie (`sphere ... scale=1.25,0.55,1.25`).
+- Thin `stroke` lines (< ~3 mm) look like dark scribbles under toon ink: use geometry (extra skirt tiers, `mat assign` bands on a clothe shell, SDF `lock` loops for bezels) for trims. Tiny torus bezels trip the zero-area triangle gate; sweep a closed `lock` loop in a blob instead.
+- Cuts perpendicular to a limb: `cut body where="(abs(x)-sx)*dx-(y-sy)*dy-L"` (unit axis dx,dy from the shoulder joint, L metres along the arm) then `select ... where="<same expr>>L && abs(x)>..."` for gloves/sleeves with a clean square edge.
+- `blob mesh` / marching-cubes output drops sealed cavities (inside-out shells created when a subtract ends up enclosed by locks); `check` therefore no longer fails on invisible voids.

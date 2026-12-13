@@ -103,3 +103,54 @@ def test_anime_eyes_are_mostly_iris(session):
     white = (ids == names.index("eye_white")).sum()
     colored = np.isin(ids, [names.index(n) for n in ("iris", "pupil", "iris_rim", "eye_hi")]).sum()
     assert colored / (colored + white) > 0.25                                       # old 43 deg iris covered ~13% of the ball, the new 66 deg one ~30%
+
+
+def test_toon_style_has_bigger_head_and_eyes_than_real():
+    """0.9.0 `toon` body style (Zynga/CoC register): chunky cartoon proportions with realistic face construction and big eyes."""
+    from asculpty import humanoid
+    toon = humanoid.human(1.62, "toon", "f", 0.4, False)
+    real = humanoid.human(1.62, "real", "f", 0.4, False)
+    assert toon["landmarks"]["head"] > 1.15 * real["landmarks"]["head"]
+    assert toon["eyes"]["radius"] > 1.3 * real["eyes"]["radius"]
+    assert toon["landmarks"]["eye_y"] - toon["landmarks"]["chin"] < 0.105 * toon["landmarks"]["head"] / 0.23   # eyes sit low in the face: a cartoon face, not a long one
+
+
+def test_gen_human_toon_with_pointed_ears(session):
+    assert session("new mode=realtime")[0] == 0
+    code, out = session("gen human name=t style=toon sex=f height=1.62 fingers=0 cell=0.02 tris=6000 skin=0 ears=pointed ; check t")
+    assert code == 0, out
+    assert "toon/f 1.62m" in out and "[FAIL]" not in out
+
+
+@pytest.mark.parametrize("mode", ["links", "plait", "rope"])
+def test_braid_is_one_watertight_shell(session, mode):
+    assert session("new mode=cgi")[0] == 0
+    code, out = session(f'blob new h ; braid h pts="0,0.3,0 0.01,0.2,0.01 0,0.1,0.02 0,0,0" r=0.02,0.019,0.008 pitch=0.04 mode={mode} ; blob mesh h cell=0.004 name=h')
+    assert code == 0, out
+    assert f"3 strands, {mode}" in out and "shells=1" in out, out
+    assert "[FAIL]" not in session("check h")[1]
+
+
+def test_braid_rejects_bad_input(session):
+    assert session("new mode=cgi")[0] == 0
+    assert session('braid nope pts="0,0,0 0,1,0" r=0.02')[0] == 1                       # unknown blob
+    assert session("blob new h")[0] == 0
+    assert session('braid h pts="0,0,0" r=0.02')[0] == 1                                # needs two points
+    assert session('braid h pts="0,0,0 0,1,0" r=0.02 pitch=0')[0] == 1                  # pitch must be positive
+    assert session('braid h pts="0,0,0 0,1,0" r=0.02 mode=weave')[0] == 1               # unknown mode
+
+
+def test_blob_mesh_drops_sealed_cavities(session):
+    """A subtract that ends up fully enclosed leaves an inside-out void shell; it is invisible and invalid, so meshing removes it."""
+    assert session("new mode=cgi")[0] == 0
+    code, out = session("blob new v ; blob add v sphere c=0,0,0 r=0.1 k=0.01 ; blob add v sphere c=0,0,0 r=0.04 k=0.005 op=sub ; blob mesh v cell=0.006 name=v ; check v")
+    assert code == 0, out
+    assert "[FAIL]" not in out and "[PASS] v" in out, out
+    from asculpty.surface import Field
+    f = Field(np.array([-0.2] * 3), np.array([0.2] * 3), 48)
+    X, Y, Z = np.meshgrid(*f.axes, indexing="ij")
+    r = np.sqrt(X**2 + Y**2 + Z**2)
+    f.values[...] = np.maximum(r - 0.1, -(r - 0.04)).astype(np.float32)            # hollow ball: one outer shell + one cavity shell
+    mesh = f.to_mesh("hollow")
+    assert f.last_cleanup["removed_cavities"] == 1
+    assert mesh.positions.shape[0] > 0 and np.linalg.norm(mesh.positions, axis=1).min() > 0.08   # the inner (r=0.04) shell is gone
