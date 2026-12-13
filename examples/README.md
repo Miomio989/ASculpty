@@ -30,7 +30,7 @@ asculpty session new mode=cgi force=1                    ; asculpty session run 
 Each script ends with its `view sheet ... out=examples/<id>.jpg` line. The CGi blobs peak at ~1 GB RAM and take 20-30 s.
 
 ## Known weak spots (demon, 0.12.0)
-- **Static and unrigged.** No skeleton/skin ships with the example (the blob is one `skin` region; limb regions + `rig map` would be the next step). Arms/legs are posed A-style, hands are relaxed claw bundles.
+- **Static and unrigged.** No skeleton/skin ships with the example (the blob is one `skin` region; limb regions + `rig map` would be the next step). Arms/legs are posed A-style; hands are four separate clawed fingers and a thumb, but finger joints are not modelled (one curled pose).
 - **Hide is displacement, not sculpt:** QEM leaves flat areas coarse, so scale edges are slightly ragged at the silhouette; the groove colour follows triangles. Topology is decimated marching cubes, not animation edge loops.
 - **Wings:** each side is 2 shells (bone skeleton + membrane sheet) that overlap at the bones and root inside the scapula mound, not welded; `check` reports the shell WARN. No wing veins or translucency.
 - **Face:** the mouth is a carved slit (no tongue/teeth row, two tusks + two fangs only); eyes are blob spheres with cut pupils, no lids.
