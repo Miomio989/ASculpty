@@ -82,7 +82,7 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
         add("sphere", "head", 0.016 * hs, c=P(0, HY(0.026), 0.052 * hs), r=0.013 * hs)                                      # small pointed chin
         add("capsule", "head", 0.012 * hs, a=P(0, eye_y - 0.010 * hs, 0.080 * hs), b=P(0, HY(0.060), 0.092 * hs), ra=0.0045 * hs, rb=0.007 * hs)   # faint bridge
         add("sphere", "head", 0.008 * hs, c=P(0, HY(0.056), 0.096 * hs), r=0.0070 * hs)                                      # nose tip (a small button)
-        add("ell", "head", 0.007 * hs, c=P(0, HY(0.0295), 0.088 * hs), r=P(0.013 * hs, 0.0065 * hs, 0.009 * hs))             # mouth bump
+        add("ell", "head", 0.009 * hs, c=P(0, HY(0.0295), 0.078 * hs), r=P(0.013 * hs, 0.0065 * hs, 0.012 * hs))             # mouth bump
         add("ell", "head", 0.008 * hs, c=P(0.078 * hs, eye_y - 0.004 * hs, -0.018 * hs), r=P(0.010 * hs, 0.028 * hs, 0.018 * hs), sym=True)   # ears
         add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.14, eye_r * 1.00, eye_r * 1.25), sym=True)   # tall anime sockets: the lid line is painted on the rim
     else:
@@ -107,7 +107,7 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     if ears == "pointed":                            # elf ears: a tapering tip swept up and back, blended onto the ear base
         add("capsule", "head", 0.010 * hs, a=P(0.076 * hs, eye_y - 0.012 * hs, -0.010 * hs), b=P(0.125 * hs, eye_y + 0.050 * hs, -0.050 * hs), ra=0.017 * hs, rb=0.003 * hs, sym=True)
     # ---------------- neck / shoulder girdle / torso ----------------
-    neck_top, neck_bot = chin + (0.022 if anime else 0.035) * hs, min(Y(1.475 if anime else 1.43), chin - 0.01)   # anime: shorter neck (no giraffe)
+    neck_top, neck_bot = chin + 0.035 * hs, min(Y(1.475 if anime else 1.43), chin - 0.01)   # anime: shorter neck (no giraffe)
     nr = 0.054 * sw * st["neck"] * bw ** 0.4 * (0.92 if fem else 1) * (1.05 if anime else 1)
     add("capsule", "neck", 0.025 * hs, a=P(0, neck_top, -0.020 * hs), b=P(0, neck_bot, -0.012), ra=nr * 0.95, rb=nr * 1.12)
     if not anime:

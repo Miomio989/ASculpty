@@ -21,7 +21,7 @@ def _spline(pts, n):
 
 @command("lock")
 def cmd_lock(ctx, a):
-    """lock BLOB pts="x,y,z x,y,z ..." r=r0,r1,.. [k=0.008 seg=10 sym=x tag=hair op=add]: one smooth tapered tube swept along a spline,
+    """lock BLOB pts="x,y,z x,y,z ..." r=r0,r1,.. [k=0.008 seg=10 sym=x tag=hair op=add w=0 axis=x|y|z]: a smooth tapered lock swept along a spline (w>0 = flat ribbon),
     added to a blob as a chain of capsules (radii are interpolated along its length). Hair locks, bangs, braids, tails, tentacles."""
     name = a.pos.pop(0) if a.pos else fail('lock BLOB pts="x,y,z x,y,z ..." r=r0,r1,.. [k= seg= sym=x tag= op=]')
     B = ctx.scene.blobs
@@ -38,18 +38,27 @@ def cmd_lock(ctx, a):
         fail("lock pts need >= 2 points as x,y,z")
     radii = np.asarray(a.vec("r", 0, None, False), float)
     seg, k, tag, op = max(2, a.int("seg", 10)), a.num("k", 0.008), a.str("tag", "hair"), a.enum("op", ("add", "sub"), "add")
+    w, wax = a.num("w", 0.0), a.enum("axis", ("x", "y", "z"), "x")
     path = _spline(pts, seg)
     rr = np.interp(np.linspace(0, 1, seg + 1), np.linspace(0, 1, len(radii)), radii) if len(radii) > 1 else np.full(seg + 1, radii[0])
     sym = a.str("sym") == "x"
-    for i in range(seg):
-        # only the root capsule blends into the scalp; inner joints stay (almost) hard so smooth-union bulges (~k/4 per joint) cannot ripple the lock
-        n = {"t": "capsule", "op": op, "k": float(k if i == 0 else min(k, 0.002)), "tag": tag, "a": path[i].tolist(), "b": path[i + 1].tolist(),
-             "ra": float(rr[i]), "rb": float(rr[i + 1])}
-        if sym:
-            n["sym"] = "x"
-        blobmod.validate(n)
-        B[name]["nodes"].append(n)
-    ctx.say(f"lock -> blob {name}: +{seg} capsules ({len(B[name]['nodes'])} nodes), length {np.linalg.norm(np.diff(path, axis=0), axis=1).sum():.3f} m")
+    # w>0 sweeps a flat ribbon: a centre chain plus two side chains offset along `axis`, so a lock reads as a
+    # tapered strand of hair (wide and thin) instead of a round tube. Tips keep a rounded floor radius.
+    av = {"x": np.array([1.0, 0, 0]), "y": np.array([0, 1.0, 0]), "z": np.array([0, 0, 1.0])}[wax]
+    chains = [(0.0, 1.0)] if w <= 0 else [(-w, 0.72), (0.0, 1.0), (w, 0.72)]
+    added = 0
+    for off, rs in chains:
+        pp = path + av * (off * rr)[:, None]
+        for i in range(seg):
+            # only the root capsule blends into the scalp; inner joints stay (almost) hard so smooth-union bulges cannot ripple the lock
+            n = {"t": "capsule", "op": op, "k": float(k if i == 0 else min(k, 0.002)), "tag": tag, "a": pp[i].tolist(), "b": pp[i + 1].tolist(),
+                 "ra": float(rr[i] * rs), "rb": float(rr[i + 1] * rs)}
+            if sym:
+                n["sym"] = "x"
+            blobmod.validate(n)
+            B[name]["nodes"].append(n)
+            added += 1
+    ctx.say(f"lock -> blob {name}: +{added} capsules ({len(B[name]['nodes'])} nodes), length {np.linalg.norm(np.diff(path, axis=0), axis=1).sum():.3f} m" + (f", ribbon w={w}" if w > 0 else ""))
 
 
 def _stroke(ctx, name, on, pts, r, mat, sym=True, lift=0.0006, replace=True):
