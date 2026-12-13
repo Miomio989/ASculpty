@@ -77,30 +77,30 @@ def cmd_face(ctx, a):
     rep = a.bool("replace", True)
     mats = {"lash": a.str("lash", "lash"), "brow": a.str("brow", "brow"), "mouth": a.str("mouth", "mouth"), "blush": a.str("blushmat", "blush"),
             "nose": a.str("nose", "nose")}
-    for key, col in (("lash", "#2a2028"), ("brow", "#8a6a3a"), ("mouth", "#c76b78"), ("blush", "#f49aa0"), ("nose", "#d9948c")):
+    for key, col in (("lash", "#2a2028"), ("brow", "#8a6a3a"), ("mouth", "#c76b78"), ("blush", "#f7b6bc"), ("nose", "#d9948c")):
         if mats[key] not in ctx.scene.mats:
             ctx.material(mats[key], color=_col(col))
     # upper lid: an arc hugging the eyeball (inner corner -> top -> outer corner), thick at the top, ending in a thin outward flick
-    R = 1.04 * er
-    ang = np.radians([196, 168, 138, 108, 78, 50, 26])
+    R = 1.07 * er
+    ang = np.radians([200, 170, 140, 110, 80, 50, 24, 6])
     lid = [(ex + R * np.cos(t), ey + 0.94 * R * np.sin(t) - 0.02 * er) for t in ang]
-    lid += [(ex + 1.28 * er, ey + 0.06 * er), (ex + 1.52 * er, ey + 0.20 * er)]
-    lr = np.array([0.04, 0.08, 0.115, 0.13, 0.125, 0.10, 0.07, 0.04, 0.015]) * er * lw
-    _stroke(ctx, "face_lash", on, lid, lr, mats["lash"], replace=rep)
-    low = [(ex + 0.98 * er * np.cos(t), ey + 0.94 * er * np.sin(t)) for t in np.radians([205, 235, 270, 305, 335])]
-    _stroke(ctx, "face_lower", on, low, [0.010 * er * lw] * 5, mats["lash"], replace=rep)
-    brow = [(ex - 0.85 * er, ey + 1.95 * er * bh), (ex + 0.30 * er, ey + 2.22 * er * bh), (ex + 1.35 * er, ey + 1.90 * er * bh)]
-    _stroke(ctx, "face_brow", on, brow, np.array([0.04, 0.08, 0.04]) * er, mats["brow"], replace=rep)
+    lid += [(ex + 1.30 * er, ey + 0.10 * er), (ex + 1.55 * er, ey + 0.26 * er)]
+    lr = np.array([0.06, 0.13, 0.19, 0.22, 0.21, 0.17, 0.12, 0.07, 0.04, 0.02]) * er * lw
+    _stroke(ctx, "face_lash", on, lid, lr, mats["lash"], lift=0.0016, replace=rep)
+    low = [(ex + 0.98 * er * np.cos(t), ey + 0.94 * er * np.sin(t)) for t in np.radians([235, 262, 290, 318, 340])]
+    _stroke(ctx, "face_lower", on, low, [0.008 * er * lw] * 5, mats["lash"], replace=rep)
+    brow = [(ex - 0.50 * er, ey + 1.86 * er * bh), (ex + 0.35 * er, ey + 2.06 * er * bh), (ex + 1.28 * er, ey + 1.82 * er * bh)]
+    _stroke(ctx, "face_brow", on, brow, np.array([0.03, 0.06, 0.03]) * er, mats["brow"], replace=rep)
     ny = chin + 0.052 * hs
     _stroke(ctx, "face_nose", on, [(-0.0045 * hs, ny + 0.0016 * hs), (0.0, ny - 0.0018 * hs), (0.0045 * hs, ny + 0.0006 * hs)], [0.0004 * hs, 0.0006 * hs, 0.0004 * hs],
             mats["nose"], sym=False, lift=0.0004, replace=rep)
     my = chin + 0.0295 * hs
-    _stroke(ctx, "face_mouth", on, [(-0.012 * hs, my + 0.0020 * hs * sm), (0.0, my - 0.0016 * hs * sm), (0.012 * hs, my + 0.0020 * hs * sm)],
-            [0.0005 * hs, 0.0008 * hs, 0.0005 * hs], mats["mouth"], sym=False, lift=0.0004, replace=rep)
+    _stroke(ctx, "face_mouth", on, [(-0.013 * hs, my + 0.0018 * hs * sm), (0.0, my - 0.0014 * hs * sm), (0.013 * hs, my + 0.0018 * hs * sm)],
+            [0.0005 * hs, 0.0007 * hs, 0.0005 * hs], mats["mouth"], sym=False, lift=0.0004, replace=rep)
     if a.bool("blush", True):
         for i in range(3):
             x0 = ex - 0.45 * er + i * 0.55 * er
-            _stroke(ctx, f"face_blush{i}", on, [(x0, ey - 1.45 * er), (x0 - 0.16 * er, ey - 1.85 * er)], [0.032 * er, 0.032 * er], mats["blush"], lift=0.0004, replace=rep)
+            _stroke(ctx, f"face_blush{i}", on, [(x0, ey - 1.50 * er), (x0 - 0.12 * er, ey - 1.80 * er)], [0.018 * er, 0.018 * er], mats["blush"], lift=0.0004, replace=rep)
     ctx.say(f"face: lid/brow/nose/mouth/blush strokes placed from eye landmarks (eye r={er * 1000:.1f} mm at x=\u00b1{ex:.3f}, y={ey:.3f})")
 
 

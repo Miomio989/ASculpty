@@ -74,17 +74,17 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     eye_z = (0.064 if style == "anime" else 0.086) * hs
     if anime:
         # anime face: tall soft cranium, narrow V-line jaw, small pointed chin, round cheeks, tiny nose and mouth, big eyes seated flush
-        add("ell", "head", 0.026 * hs, c=P(0, HY(0.142), -0.012 * hs), r=P(0.076 * hs, 0.092 * hs, 0.098 * hs))              # cranium
-        add("ell", "head", 0.034 * hs, c=P(0, HY(0.092), 0.026 * hs), r=P(0.063 * hs, 0.082 * hs, 0.066 * hs))              # face mass: narrow and soft
+        add("ell", "head", 0.026 * hs, c=P(0, HY(0.144), -0.012 * hs), r=P(0.080 * hs, 0.094 * hs, 0.096 * hs))              # cranium
+        add("ell", "head", 0.034 * hs, c=P(0, HY(0.092), 0.024 * hs), r=P(0.060 * hs, 0.080 * hs, 0.060 * hs))              # face mass: narrow and soft
         add("ell", "head", 0.020 * hs, c=P(0, HY(0.172), 0.036 * hs), r=P(0.060 * hs, 0.040 * hs, 0.058 * hs))              # forehead
-        add("sphere", "head", 0.026 * hs, c=P(0.036 * hs, HY(0.060), 0.044 * hs), r=0.030 * hs, sym=True)                   # soft cheeks
-        add("capsule", "head", 0.030 * hs, a=P(0.052 * hs, HY(0.098), 0.002 * hs), b=P(0.014 * hs, HY(0.030), 0.050 * hs), ra=0.025 * hs, rb=0.016 * hs, sym=True)   # V-line jaw
-        add("sphere", "head", 0.016 * hs, c=P(0, HY(0.025), 0.053 * hs), r=0.016 * hs)                                      # small pointed chin
+        add("sphere", "head", 0.026 * hs, c=P(0.033 * hs, HY(0.062), 0.042 * hs), r=0.026 * hs, sym=True)                   # soft cheeks
+        add("capsule", "head", 0.030 * hs, a=P(0.052 * hs, HY(0.098), 0.002 * hs), b=P(0.014 * hs, HY(0.030), 0.050 * hs), ra=0.022 * hs, rb=0.013 * hs, sym=True)   # V-line jaw
+        add("sphere", "head", 0.016 * hs, c=P(0, HY(0.026), 0.052 * hs), r=0.013 * hs)                                      # small pointed chin
         add("capsule", "head", 0.012 * hs, a=P(0, eye_y - 0.010 * hs, 0.080 * hs), b=P(0, HY(0.060), 0.092 * hs), ra=0.0045 * hs, rb=0.007 * hs)   # faint bridge
         add("sphere", "head", 0.008 * hs, c=P(0, HY(0.056), 0.096 * hs), r=0.0070 * hs)                                      # nose tip (a small button)
         add("ell", "head", 0.007 * hs, c=P(0, HY(0.0295), 0.088 * hs), r=P(0.013 * hs, 0.0065 * hs, 0.009 * hs))             # mouth bump
         add("ell", "head", 0.008 * hs, c=P(0.078 * hs, eye_y - 0.004 * hs, -0.018 * hs), r=P(0.010 * hs, 0.028 * hs, 0.018 * hs), sym=True)   # ears
-        add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.20, eye_r * 1.02, eye_r * 1.25), sym=True)   # tall anime sockets: the lid line is painted on the rim
+        add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.14, eye_r * 1.00, eye_r * 1.25), sym=True)   # tall anime sockets: the lid line is painted on the rim
     else:
         add("ell", "head", 0.022 * hs, c=P(0, HY(0.140), -0.014 * hs), r=P(0.077 * hs, 0.093 * hs, 0.101 * hs))              # cranium (deeper at the back)
         add("ell", "head", 0.030 * hs, c=P(0, HY(0.092), 0.026 * hs), r=P(0.068 * hs, 0.092 * hs, 0.078 * hs))              # face mass
@@ -107,8 +107,8 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     if ears == "pointed":                            # elf ears: a tapering tip swept up and back, blended onto the ear base
         add("capsule", "head", 0.010 * hs, a=P(0.076 * hs, eye_y - 0.012 * hs, -0.010 * hs), b=P(0.125 * hs, eye_y + 0.050 * hs, -0.050 * hs), ra=0.017 * hs, rb=0.003 * hs, sym=True)
     # ---------------- neck / shoulder girdle / torso ----------------
-    neck_top, neck_bot = chin + 0.035 * hs, min(Y(1.475 if anime else 1.43), chin - 0.01)   # anime: shorter neck (no giraffe)
-    nr = 0.054 * sw * st["neck"] * bw ** 0.4 * (0.92 if fem else 1)
+    neck_top, neck_bot = chin + (0.022 if anime else 0.035) * hs, min(Y(1.475 if anime else 1.43), chin - 0.01)   # anime: shorter neck (no giraffe)
+    nr = 0.054 * sw * st["neck"] * bw ** 0.4 * (0.92 if fem else 1) * (1.05 if anime else 1)
     add("capsule", "neck", 0.025 * hs, a=P(0, neck_top, -0.020 * hs), b=P(0, neck_bot, -0.012), ra=nr * 0.95, rb=nr * 1.12)
     if not anime:
         add("capsule", "neck", 0.012 * hs, a=P(0.020 * hs, HY(0.050), 0.0), b=P(0.020 * hs, neck_bot - 0.01, 0.040 * hs), ra=0.011 * hs, rb=0.014 * hs, sym=True)   # sternocleidomastoid
@@ -156,10 +156,10 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     finger_pts = {}
     fr = pw * 0.105 * (1.30 if anime else 1.0)      # anime fingers: chunkier so they survive the marching-cubes grid
     if fingers:
-        lens = [1.0, 1.05, 0.97, 0.78]
+        lens = [0.84, 0.88, 0.82, 0.66] if anime else [1.0, 1.05, 0.97, 0.78]
         for i, name in enumerate(FINGERS[1:]):
-            p0 = base + side * pw * (0.36 - 0.24 * i)
-            d, pts = (_unit(dA + side * 0.10 * (1.5 - i)) if anime else dA.copy()), [p0]     # anime: fingers fan out a little
+            p0 = base + side * pw * ((0.34 - 0.21 * i) if anime else (0.36 - 0.24 * i))
+            d, pts = (_unit(dA + side * 0.05 * (1.5 - i)) if anime else dA.copy()), [p0]     # anime: fingers fan out a little
             for j, seg in enumerate((0.26, 0.15, 0.11)):
                 d = _unit(d - up * 0.22 * (j + 1) / 3)
                 pts.append(pts[-1] + d * hl * seg * lens[i] * 0.95)

@@ -98,13 +98,13 @@ def _eyes(ctx, name, eyes, style, skinned):
     ctr = base.positions[F].astype(np.float64).mean(axis=1)
     Pm = base.positions.astype(np.float64) @ rotation_matrix([-90, 0, 0]).T         # pole -> -Z (looks forward)
     if style != "real":
-        Pm = Pm * [1.0, 1.0, 0.5]                                  # anime/chibi: shallow domes, not bulging spheres (no bug-eye)
+        Pm = Pm * [1.0, 1.0, 0.45]                                  # anime/chibi: shallow domes, not bulging spheres (no bug-eye)
     cF = ctr @ rotation_matrix([-90, 0, 0]).T
     cF /= np.maximum(np.linalg.norm(cF, axis=1, keepdims=True), 1e-9)
     ang = np.degrees(np.arccos(np.clip(-cF[:, 2], -1, 1)))                           # angle from the gaze axis
     step = 180.0 / rings
-    iris_a = {"real": 31.0, "anime": 66.0, "chibi": 52.0}.get(style, 40.0)
-    pupil_a = {"real": 12.0, "anime": 21.0, "chibi": 20.0}.get(style, 15.0)
+    iris_a = {"real": 31.0, "anime": 80.0, "chibi": 62.0}.get(style, 40.0)
+    pupil_a = {"real": 12.0, "anime": 26.0, "chibi": 22.0}.get(style, 15.0)
     iris_a, pupil_a = round(iris_a / step) * step + 1e-6, round(pupil_a / step) * step + 1e-6       # zone borders on ring borders: clean discs
     hi1, hi2 = np.array([0.34, 0.40, -1.0]), np.array([-0.30, -0.34, -1.0])
     hi1, hi2 = hi1 / np.linalg.norm(hi1), hi2 / np.linalg.norm(hi2)
