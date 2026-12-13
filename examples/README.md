@@ -1,38 +1,32 @@
 # Examples
 
-A small, curated set of characters that show the **bare capabilities** of ASculpty at a clean,
-accurate standard — not depth studies. Each one is built by a single session script and shipped
-with **exactly one JPG** that carries several views (front, 3/4, left, back) plus a face close-up,
-so a reader can judge silhouette, proportion, face and garment read from one image.
+Three small, from-scratch models that show the **bare capabilities** of ASculpty at a clean, accurate standard. Each is built by one
+session script and ships exactly **one JPG** with several views side by side.
+
+| id | brief | mode | render |
+|----|-------|------|--------|
+| `ranger` | less stylized (realistic proportions) character | **real-time**, Oblivion class (<= 8000 tris, 27-bone rig) | `pbr` sheet + studio floor |
+| `demon` | more stylized character (WoW register) | **CGi**, high-poly (hundreds of thousands of tris) | `toon` sheet + face close-up |
+| `study` | small indoor scenery, the two camera-side walls removed (cutaway diorama) | real-time static scenery (< 8000 tris) | `pbr` hero views |
 
 ## Remake policy (read this first)
-Examples are **remade from scratch on every major update iteration**. When the tooling changes in a
-new iteration, the previous iteration's scripts **and** JPEGs are **deleted** and replaced — they are
-not kept around as stale artefacts. `manifest.json` records the current iteration and the live set;
-it must always match the files on disk (a test enforces this). Do not add an example without a
-manifest entry, and do not leave an orphan script or image.
+Examples are **remade from scratch on every major update iteration**: the previous iteration's scripts **and** JPEGs are deleted and replaced.
+`manifest.json` records the iteration and the live set and must match the files on disk (a test enforces this). Never add an example without
+a manifest entry and never leave an orphan script or image.
 
 ## Conventions
-- Plain colours and **linear / radial gradients only** — no image textures (`mat color= grad= gradmode=`).
-- Static poses, no rig export needed; bodies stay one watertight shell, garments are closed shells
-  offset clear of the body (no poke-through). Toon render (`view sheet mode=toon`).
-- Units metres, +Y up, characters face -Z.
+- Plain colours, linear/radial gradients and per-material `rough=`/`metal=` only - no image textures. Static poses. Units metres, +Y up, characters face -Z.
+- Real-time examples obey their tier budget (`check` gates it); garments for real-time are single-layer shells (`thick=0 hide=1`, `check open=1`).
 
-## Build / render
-From the repo root, for each example in `manifest.json`:
+## Build / render (from the repo root)
 ```
-asculpty session new mode=cgi tris=500000 force=1
-asculpty session run examples/<id>.asc        # builds the character and writes examples/<id>.jpg
-asculpty session check                        # structural gate (must pass)
+asculpty session new mode=realtime tier=oblivion force=1 ; asculpty session run examples/ranger.asc
+asculpty session new mode=cgi tris=500000 force=1        ; asculpty session run examples/demon.asc
+asculpty session new mode=realtime tier=oblivion force=1 ; asculpty session run examples/study.asc
 ```
-The script ends with the `view sheet ... out=examples/<id>.jpg` render.
+Each script ends with its `view sheet ... out=examples/<id>.jpg` line.
 
-## Current set (iteration 0.9.0)
-Built now: **alice**, **elf**. Planned, not built yet: **demon** (it is not in `manifest.json`; a test enforces that the manifest matches the files on disk).
-- **alice** - cute anime Alice (Alice in Wonderland, non-Disney): blonde hair + black Alice band,
-  blue dress, white pinafore apron, white stockings, black Mary Janes.
-- **elf** - semi-realistic cartoon (Clash of Clans / Zynga register) blonde elf (`gen human style=toon ears=pointed`): thick bangs, two plaited
-  braids (`braid`), silver circlet with a glossy blue cabochon, white dress with two scalloped lace tiers and a gold sash, long white gloves with gold
-  cuffs, white knee-high boots with gold cuff / front stripe / toe cap.
-- **demon** - (to do) World-of-Warcraft-stylized demon: bull head, large curved horns, vivid red scaled skin,
-  leather wings, exaggerated musculature.
+## Known weak spots (iteration 0.10.0)
+- **ranger:** the generator's `style=real` head is the weakest part (nose/jaw read as a faceted mask at an 8k budget; see LIMITATIONS). Jacket is a smooth shell: no pockets/zip geometry.
+- **demon:** the grin is a thin painted line, no wings yet, the tail is a plain tube with a cone tip, body proportions are toon-generic (build 0.9 is not yet "exaggerated muscle").
+- **study:** walls are single boxes (no thickness detail at the window reveal), no ceiling light/ambient bounce; shadows come from one camera-attached key light.

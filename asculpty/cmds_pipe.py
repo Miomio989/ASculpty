@@ -502,9 +502,11 @@ def cmd_view(ctx, a):
         if a.has("inset"):                              # append a close-up panel (face/hand/...) to the sheet
             fb = _focus_bounds(ctx, items, a.str("inset"), a.num("fr", 0.0))
             iv = a.str("iview", "front" if a.str("inset") in ("face", "head") else "3q")
-            if iv not in render.VIEWS:
-                fail(f"view iview={iv}: use {'|'.join(render.VIEWS)}")
-            ims.append(render.render(items, render.VIEWS[iv], size, mode, persp=persp, bounds=fb, **toon_kw))
+            try:
+                iang = render.parse_view(iv)
+            except ValueError:
+                fail(f"view iview={iv}: use {'|'.join(render.VIEWS)} or azDEG[elDEG]")
+            ims.append(render.render(items, iang, size, mode, persp=persp, bounds=fb, **toon_kw))
             from PIL import ImageDraw
             ImageDraw.Draw(ims[-1]).text((8, 6), a.str("ilabel", a.str("inset")), fill=(30, 30, 40))
         img = render.sheet(ims)

@@ -68,3 +68,9 @@ Triangle meshes (no quad retopology). Blob bodies are uniform-resolution then QE
 - Thin `stroke` lines (< ~3 mm) look like dark scribbles under toon ink: use geometry (extra skirt tiers, `mat assign` bands on a clothe shell, SDF `lock` loops for bezels) for trims. Tiny torus bezels trip the zero-area triangle gate; sweep a closed `lock` loop in a blob instead.
 - Cuts perpendicular to a limb: `cut body where="(abs(x)-sx)*dx-(y-sy)*dy-L"` (unit axis dx,dy from the shoulder joint, L metres along the arm) then `select ... where="<same expr>>L && abs(x)>..."` for gloves/sleeves with a clean square edge.
 - `blob mesh` / marching-cubes output drops sealed cavities (inside-out shells created when a subtract ends up enclosed by locks); `check` therefore no longer fails on invisible voids.
+
+## 0.10.0 additions
+- `view ... mode=pbr`: physically-inspired software shading - GGX specular + Lambert from the material's `rough=`/`metal=`, one shadow-mapped key light (normal-offset, PCF) attached to the camera, cool fill, hemisphere + environment-reflection ambient scaled by screen-space AO, ACES filmic tonemap. `floor=1` adds a studio ground plane at the model's lowest point that catches the contact shadow (needs an elevated camera). Labels/scale bars are off by default in pbr.
+- Camera syntax: any `view`/`views=`/`iview=` accepts `azDEG` or `azDEGelDEG` (e.g. `az212el28`, `az-40el-10`) besides the named views. Remember the camera at az215 sits at -X,-Z: walls on that side hide a room, so cutaway scenery omits them.
+- Rasteriser (`raster.py`): triangles are bucketed by bounding-box size and filled in vectorised batches (14x faster than the per-triangle loop on a 170k-tri model; identical depth, edge ties may differ by a pixel); only >32 px triangles use the loop. The shadow map reuses it.
+- Real-time recipes: `gen human style=real tris=5600 facedetail=0.6 cell=0.0067` + `clothe ... thick=0 hide=1` + `check open=1`.

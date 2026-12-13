@@ -21,3 +21,8 @@ Treat `review_required` in every report as a mandatory checklist, not a formalit
 - **Elf:** lace is geometry (scalloped tiers), not an openwork pattern; thin gold scrollwork cannot be drawn with `stroke` (toon ink swallows it), so trims are bands/stripes; the braid is a chunky `links` plait (readable at sheet scale, not a hair-strand sculpt); the skirt is a flared shell, not a fully simulated cloth drape; the toon head is a first pass (round, soft, wide-set eyes) and not yet a likeness-grade sculpt.
 - **Alice:** the shoulder skin window is fixed in 0.9.0 (the puff-sleeve volume now fully covers the deltoid); hair locks are still blobby and hands are relaxed finger bundles.
 - Shoes/boots are offset shells of the foot, so toe silhouettes are clog-like; a modelled last/sole is still missing.
+
+## Known weak spots (0.10.0 examples)
+- **`style=real` face.** At realtime budgets (head ~600 tris, 6.7 mm marching-cubes cell) the nose and jaw read as a faceted mask and the mouth is missing; a hand-modelled head, a finer head-only mesh pass or APainty-painted face texture is required before the Ranger can be called production-ready.
+- **pbr mode** is a diagnostic look-dev shader: one key light, no GI/bounce, no transparency (glass is an opaque pale pane), no texture sampling.
+- **Demon** has no wings; **Study** has no ceiling light and no props smaller than a mug.

@@ -125,28 +125,79 @@ def test_examples_manifest_matches_files():
     assert on_disk == listed, (on_disk, listed)                      # no orphan scripts
 
 
-def test_alice_example_builds_clean(session, capsys):
+def _run_example(session, capsys, tmp_path, name, new_cmd):
+    """Run an example script without its final `view` line (keeps the committed JPG untouched) and return `check` output."""
     from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "examples" / "alice.asc"
-    assert session("new mode=cgi tris=500000")[0] == 0
+    src = (Path(__file__).resolve().parent.parent / "examples" / f"{name}.asc").read_text().splitlines()
+    script = tmp_path / f"{name}.asc"
+    script.write_text("\n".join(ln for ln in src if not ln.startswith("view ") and not ln.startswith("check")))
+    assert session(new_cmd)[0] == 0
     assert cli.main(["session", "run", str(script)]) == 0, capsys.readouterr().out[-600:]
     capsys.readouterr()
+
+
+def test_ranger_example_realtime_budget(session, capsys, tmp_path):
+    _run_example(session, capsys, tmp_path, "ranger", "new mode=realtime tier=oblivion")
+    code, out = session("check open=1")
+    assert "[FAIL]" not in out, out
+    assert "[PASS] scene budget (realtime)" in out                    # <= 8000 tris, Oblivion class
+    assert session("info")[1].count("skin=yes") >= 5                  # body + eyes + garments are skinned to the 27-bone rig
+
+
+def test_demon_example_builds_clean(session, capsys, tmp_path):
+    _run_example(session, capsys, tmp_path, "demon", "new mode=cgi tris=500000")
     code, out = session("check")
     assert "[FAIL]" not in out, out
-    assert "shells=1" in session("info hair")[1]                      # hair is one continuous watertight blob
-    assert session("info")[1].count("skin=yes") == 0                  # static: no skin weights on any object
+    assert "shells=1" in session("info hair")[1]                      # mane is one continuous watertight blob
+    assert session("info")[1].count("skin=yes") == 0                  # static: no skin weights
 
 
-def test_elf_example_builds_clean(session, capsys):
-    from pathlib import Path
-    script = Path(__file__).resolve().parent.parent / "examples" / "elf.asc"
-    assert session("new mode=cgi tris=500000")[0] == 0
-    assert cli.main(["session", "run", str(script)]) == 0, capsys.readouterr().out[-600:]
-    capsys.readouterr()
+def test_study_example_is_game_ready_scenery(session, capsys, tmp_path):
+    _run_example(session, capsys, tmp_path, "study", "new mode=realtime tier=oblivion")
     code, out = session("check")
-    assert "[FAIL]" not in out, out                                   # includes the sealed-cavity gate on the hair blob
-    assert "shells=1" in session("info hair")[1]                      # hair + both plaits are one continuous watertight blob
-    assert "[PASS] hair" in out
+    assert "[FAIL]" not in out, out
+    # cutaway: nothing stands on the camera side (-X / -Z) of the room except the floor slab
+    info = session("info detail=1")[1]
+    assert "wall_side" in info and "wall_l" in info and "wall_front" not in info
+
+
+def test_fast_rasterizer_matches_reference_loop():
+    import numpy as np
+
+    from asculpty import raster
+    rng = np.random.default_rng(5)
+    P = rng.uniform(0, 200, (240, 3))
+    F = np.arange(240).reshape(-1, 3)
+    P[:, 2] = rng.uniform(1, 9, 240)
+    tid, bar, zb = raster.rasterize(P[:, 0], P[:, 1], P[:, 2], F, 200, 200)
+    ref_z = np.full((200, 200), np.inf, np.float32)                    # brute-force depth reference
+    for f in F:
+        (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = P[f]
+        a = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+        if abs(a) < 1e-12:
+            continue
+        xs, ys = np.meshgrid(np.arange(200) + 0.5, np.arange(200) + 0.5)
+        w0 = ((x1 - xs) * (y2 - ys) - (x2 - xs) * (y1 - ys)) / a
+        w1 = ((x2 - xs) * (y0 - ys) - (x0 - xs) * (y2 - ys)) / a
+        w2 = 1 - w0 - w1
+        d = (w0 * z0 + w1 * z1 + w2 * z2).astype(np.float32)
+        m = (w0 >= 0) & (w1 >= 0) & (w2 >= 0) & (d < ref_z)
+        ref_z[m] = d[m]
+    assert np.array_equal(np.isfinite(zb), np.isfinite(ref_z))
+    fin = np.isfinite(ref_z)
+    assert np.allclose(zb[fin], ref_z[fin], atol=1e-4)
+    assert (tid[fin] >= 0).all()
+
+
+def test_pbr_view_with_floor_and_free_camera(session):
+    assert session("new mode=cgi")[0] == 0
+    code, out = session("sphere name=s r=0.4 at=0,0.4,0 mat=m color=#cc3322 ; mat m rough=0.3 ; "
+                        "view az200el20 mode=pbr floor=1 size=160 persp=24 out=p.png")
+    assert code == 0, out
+    from PIL import Image
+    im = Image.open(session.dir / "p.png")
+    assert im.size[0] > 100 and im.getextrema()[0][1] > 100            # lit image, not blank
+    assert session("view az999x mode=pbr out=q.png")[0] == 1           # malformed camera is an error with a hint
 
 
 def test_cut_skirt_stroke_commands(session):

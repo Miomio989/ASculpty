@@ -1,5 +1,6 @@
 ## Changelog
 
+- **0.10.0** - Examples remade from scratch (old Alice/Elf removed): `ranger` (realistic real-time character, <= 8k tris), `demon` (stylized high-poly), `study` (cutaway room scenery). New `view mode=pbr` (GGX, shadow map, AO, floor), free camera `azNNNelNN`, and a ~14x faster vectorised rasteriser.
 - **0.9.0** - The very early, pre-alpha version. It requires to be improved drastically, with re-implemented features for a better quality of results.
 
 ---
