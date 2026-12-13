@@ -88,7 +88,7 @@ def _env(d, sky, horizon, ground):
     return horizon * (1 - up - dn) + sky * up + ground * dn
 
 
-def shade(base, rough, metal, wp, n, view, ld, shadow, ao, key=3.1):
+def shade(base, rough, metal, wp, n, view, ld, shadow, ao, key=3.1, exposure=1.0):
     """All arrays are per-pixel (N,..). base: sRGB albedo. Returns display-referred RGB (N,3)."""
     alb = _lin(base)
     rough = np.clip(rough, 0.05, 1.0)[:, None]
@@ -99,17 +99,24 @@ def shade(base, rough, metal, wp, n, view, ld, shadow, ao, key=3.1):
     h = h / np.linalg.norm(h)
     ndh = np.clip(n @ h, 0, 1)[:, None]
     ldh = float(np.clip(ld @ h, 1e-3, 1))
-    a2 = (rough ** 2) ** 2
+    a = rough * rough
+    a2 = a * a
     D = a2 / (math.pi * (ndh ** 2 * (a2 - 1) + 1) ** 2)
     f0 = 0.04 * (1 - metal) + alb * metal
     F = f0 + (1 - f0) * (1 - ldh) ** 5
-    spec = D * F / (4 * ldh ** 2) * ndl
+    # Smith height-correlated masking-shadowing (Schlick-GGX); the (4 ndv ndl) denominator cancels against the cosine
+    # term of the directional light, leaving a stable D*G*F/(4 ndv) specular lobe.
+    k = a * 0.5
+    g1v = ndv / np.maximum(ndv * (1 - k) + k, 1e-4)
+    g1l = ndl / np.maximum(ndl * (1 - k) + k, 1e-4)
+    G = g1v * g1l
+    spec = D * G * F / np.maximum(4.0 * ndv * ndl, 1e-4) * ndl
     diff_col = alb * (1 - metal)
     sh = shadow[:, None]
     key_c = np.array([1.0, 0.95, 0.86], np.float32) * key
     out = diff_col / math.pi * ndl * sh * key_c * math.pi * 0.5 + spec * sh * key_c * 0.5
-    # fill from the opposite side (camera-right, low), no shadow
-    fd = view * 0.45 + np.array([0.0, 0.2, 0.0]) + (np.cross(view, [0, 1, 0]) * 0.8)
+    # fill from the opposite side (world-space, low), no shadow
+    fd = -ld * 0.6 + np.array([0.0, 0.35, 0.0], np.float32) + np.cross(ld, [0.0, 1.0, 0.0]) * 0.8
     fd = fd / np.linalg.norm(fd)
     out += diff_col * np.clip(n @ fd, 0, 1)[:, None] * np.array([0.55, 0.65, 0.85], np.float32) * 0.55
     # ambient: hemisphere diffuse + environment reflection (sky / horizon / ground gradient)
@@ -119,7 +126,7 @@ def shade(base, rough, metal, wp, n, view, ld, shadow, ao, key=3.1):
     fr = f0 + (np.maximum(1 - rough, f0) - f0) * (1 - ndv) ** 5
     out += fr * _env(rv, sky * 1.6, hor * 1.5, gnd) * (1 - rough * 0.85) ** 2 * ao[:, None] * 0.9
     out += (1 - ndv) ** 4 * sky * 0.08 * ao[:, None]
-    return _tonemap(out)
+    return _tonemap(out * exposure)
 
 
 def floor_pixels(W, H, cam, lo_y, hi, sh, ld, ctr_xz, radius, bg, soft=2.0):
@@ -142,13 +149,14 @@ def floor_pixels(W, H, cam, lo_y, hi, sh, ld, ctr_xz, radius, bg, soft=2.0):
     return ok, pos, fade
 
 
-def render_pbr(*, P, F, tri, b0, b1, b2, hit, zb, base, rough, metal, n_world, cam, bg, lo, hi, ss, scale, floor):
-    """Compose the full (H,W,3) float image. Arrays with leading pixel dims already gathered by the caller."""
+def render_pbr(*, P, F, tri, b0, b1, b2, hit, zb, base, rough, metal, n_world, cam, bg, lo, hi, ss, scale, floor, ld=None, exposure=1.0):
+    """Compose the full (H,W,3) float image. Arrays with leading pixel dims already gathered by the caller.
+    `ld` = world-space unit vector toward the key light (defaults to the camera rig)."""
     H, W = hit.shape
     ctr, r, u, f, dist = cam
     sc = scale * ss
     view = (-f).astype(np.float32)
-    ld = light_dir(r, u, f).astype(np.float32)
+    ld = light_dir(r, u, f).astype(np.float32) if ld is None else np.asarray(ld, np.float32)
     sm = ShadowMap(P, F, ld.astype(np.float64), res=2048)
     img = np.empty((H, W, 3), np.float32)
     bgc = np.array(bg, np.float32)
@@ -161,7 +169,7 @@ def render_pbr(*, P, F, tri, b0, b1, b2, hit, zb, base, rough, metal, n_world, c
     ext = float(np.linalg.norm(hi - lo))
     ao = ssao(zb, radius_px=max(4.0, 0.045 * ext * sc), radius_w=0.045 * ext)
     shadow = sm.lit(wp, nw)
-    col = shade(base.reshape(-1, 3)[hid], rough.reshape(-1)[hid], metal.reshape(-1)[hid], wp, nw, view, ld, shadow, ao.reshape(-1)[hid])
+    col = shade(base.reshape(-1, 3)[hid], rough.reshape(-1)[hid], metal.reshape(-1)[hid], wp, nw, view, ld, shadow, ao.reshape(-1)[hid], exposure=exposure)
     out = img.reshape(-1, 3)
     out[hid] = col
     if floor:
@@ -176,7 +184,7 @@ def render_pbr(*, P, F, tri, b0, b1, b2, hit, zb, base, rough, metal, n_world, c
             lit = sm.lit(wpf, nf, soft=3.0)
             sh_soft = 0.30 + 0.70 * lit
             alb = np.array([0.80, 0.82, 0.86], np.float32)
-            fcol = shade(np.tile(alb, (len(fi), 1)), np.full(len(fi), 0.85, np.float32), np.zeros(len(fi), np.float32), wpf, nf, view, ld, lit, np.ones(len(fi), np.float32) * (0.85 + 0.15 * lit))
+            fcol = shade(np.tile(alb, (len(fi), 1)), np.full(len(fi), 0.85, np.float32), np.zeros(len(fi), np.float32), wpf, nf, view, ld, lit, np.ones(len(fi), np.float32) * (0.85 + 0.15 * lit), exposure=exposure)
             fcol = fcol * (0.78 + 0.22 * sh_soft[:, None])
             fd = fade.reshape(-1)[fi][:, None]
             out[fi] = out[fi] * (1 - fd) + fcol * fd

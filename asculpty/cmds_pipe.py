@@ -463,7 +463,8 @@ def cmd_view(ctx, a):
     persp = a.num("persp", 0.0)
     ext = a.str("fmt", "png")
     out = Path(a.str("out", f"out/{which}.{ext}"))
-    toon_kw = dict(lw=a.num("ink", 1.0), ss=a.int("ss", 3 if mode == "toon" else 2), label=a.bool("label", mode not in ("toon", "pbr")), show_scale=a.bool("scale", mode not in ("toon", "pbr")), floor=a.bool("floor", False))
+    toon_kw = dict(lw=a.num("ink", 1.0), ss=a.int("ss", 3 if mode == "toon" else 2), label=a.bool("label", mode not in ("toon", "pbr")), show_scale=a.bool("scale", mode not in ("toon", "pbr")), floor=a.bool("floor", False),
+                   lightaz=a.num("lightaz", None), lightel=a.num("lightel", None), exposure=a.num("exposure", 1.0))
     if a.has("bg"):
         toon_kw["bg"] = hex_rgb(parse_color(a.str("bg")))
     items = _items(ctx, objs, mode, pose or which == "poses", bone)

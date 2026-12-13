@@ -18,6 +18,9 @@ VIEWS = {"front": (180, 0), "back": (0, 0), "left": (-90, 0), "right": (90, 0), 
          "3q": (215, 14), "hero": (204, 5), "3qb": (35, 14), "3ql": (145, 14)}
 SHEET = ("front", "3q", "left", "back")
 MODES = ("clay", "normal", "mat", "wire", "weights", "uv", "flat", "toon", "pbr")
+# Default world-space key light (toward the light): front-left and above. Fixed in the world, not the camera, so every
+# panel of a turnaround sheet shares one light rig and cast shadows stay consistent between views.
+LIGHT_AZ, LIGHT_EL = 212.0, 34.0
 PALETTE = np.array([[0.89, 0.35, 0.33], [0.35, 0.62, 0.89], [0.45, 0.78, 0.40], [0.93, 0.72, 0.25], [0.66, 0.45, 0.85], [0.30, 0.78, 0.76],
                     [0.92, 0.52, 0.70], [0.60, 0.60, 0.60], [0.80, 0.50, 0.30], [0.50, 0.55, 0.90]])
 
@@ -101,11 +104,15 @@ def _extras(items):
 
 
 def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93, 0.94, 0.95), margin=0.08, bounds=None, aspect=None, label=True,
-           show_scale=True, tag_color=None, lw=1.0, floor=False):
-    """Render one view -> PIL.Image. `bounds` (lo, hi) fixes framing so several views/poses are comparable."""
+           show_scale=True, tag_color=None, lw=1.0, floor=False, lightaz=None, lightel=None, exposure=1.0):
+    """Render one view -> PIL.Image. `bounds` (lo, hi) fixes framing so several views/poses are comparable.
+    `lightaz`/`lightel` place the key light in the world (degrees; default LIGHT_AZ/LIGHT_EL), `exposure` scales the pbr result."""
     P, F, C, S, UV = soup(items)
     az, el = VIEWS[view] if isinstance(view, str) else view
     pos, r, u, f = camera_basis(az, el)
+    # world-space key light direction (toward the light); converted to view space for the toon N.L term
+    lpos = camera_basis(LIGHT_AZ if lightaz is None else lightaz, LIGHT_EL if lightel is None else lightel)[0].astype(np.float32)
+    lview = np.array([lpos @ r, lpos @ u, -(lpos @ f)], np.float32)
     lo, hi = (P.min(0), P.max(0)) if bounds is None else (np.asarray(bounds[0], float), np.asarray(bounds[1], float))
     ctr = (lo + hi) / 2
     corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]) - ctr
@@ -169,8 +176,18 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
     if mode == "pbr":                                              # physically-inspired shading (see pbr.py): full image incl. floor
         R_, M_ = _pbr_attrs(items)
         pbr_img = pbr.render_pbr(P=P, F=F, tri=tri, b0=b0, b1=b1, b2=b2, hit=hit, zb=zb, base=base, rough=R_[t], metal=M_[t], n_world=n,
-                                 cam=(ctr, r, u, f, dist), bg=bg, lo=lo, hi=hi, ss=ss, scale=scale, floor=floor)
+                                 cam=(ctr, r, u, f, dist), bg=bg, lo=lo, hi=hi, ss=ss, scale=scale, floor=floor, ld=lpos, exposure=exposure)
         hit = np.ones_like(hit)
+    toon_shadow = None
+    if mode == "toon":
+        # cast shadows: one shadow map per view over the whole scene, sampled per pixel (hair, horns, pauldrons and chins
+        # now ground the cel bands instead of every surface being lit by its own normal alone)
+        wp_t = P32[tri[..., 0]] * b0
+        wp_t += P32[tri[..., 1]] * b1
+        wp_t += P32[tri[..., 2]] * b2
+        sm = pbr.ShadowMap(P, F, lpos.astype(np.float64), res=2048)
+        toon_shadow = sm.lit(wp_t.reshape(-1, 3), n.reshape(-1, 3)).reshape(hit.shape).astype(np.float32)
+        del sm, wp_t
     del n
     if mode == "toon":
         C2, YR, GL, SH, GID, _SF, GM, GC, GR = _extras(items)
@@ -190,7 +207,8 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
         extent = float(np.linalg.norm(hi - lo))
         # release every large gather/index buffer BEFORE the shading spike: a 900px ss=3 sheet must fit a 2 GB box
         del C2, YR, GL, SH, GID, _SF, GM, GC, GR, fnw, tri, t, bar, b0, b1, b2, verts_n, P32
-        col = toon.shade(base, c2t, wy, yrt, glt, sht, nv, ss=ss, wp=wp, gmode=gmt, gc=gct, gr=grt, soft=soft)
+        col = toon.shade(base, c2t, wy, yrt, glt, sht, nv, ss=ss, wp=wp, gmode=gmt, gc=gct, gr=grt, soft=soft,
+                         key=lview, shadow=toon_shadow)
         np.copyto(img, col, where=hit[..., None])
         del c2t, yrt, glt, sht, gmt, gct, grt, wy, wp, nv, base
         if lw > 0:

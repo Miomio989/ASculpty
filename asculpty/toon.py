@@ -31,9 +31,12 @@ def _smooth(e0, e1, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def shade(base, base2, wy, yr, gloss, shine, nv, ss=3, wp=None, gmode=None, gc=None, gr=None, soft=None):
+def shade(base, base2, wy, yr, gloss, shine, nv, ss=3, wp=None, gmode=None, gc=None, gr=None, soft=None, key=None, shadow=None):
     """Per-pixel cel colour. base/base2: (H,W,3) top/bottom colour; wy: world height; yr: (H,W,2) gradient range;
-    gloss/shine: (H,W) material factors; nv: view-space unit normals (x right, y up, z toward the viewer)."""
+    gloss/shine: (H,W) material factors; nv: view-space unit normals (x right, y up, z toward the viewer).
+    `key` = view-space key-light direction (default KEY), `shadow` = (H,W) shadow-map visibility (1 = lit)."""
+    if key is None:
+        key = KEY
     span = np.maximum(yr[..., 1] - yr[..., 0], 1e-6)
     t = _smooth(0.0, 1.0, (wy - yr[..., 0]) / span)[..., None]
     if gmode is not None and wp is not None and (gmode > 0.5).any():   # radial: top colour at the region centre, bottom at its rim
@@ -42,7 +45,7 @@ def shade(base, base2, wy, yr, gloss, shine, nv, ss=3, wp=None, gmode=None, gc=N
         t = np.where((gmode > 0.5)[..., None], tr, t)
     col = base2 * (1 - t)
     col += base * t
-    ndl = nv @ KEY
+    ndl = nv @ key
     b1 = _smooth(LIT_T - SOFT, LIT_T + SOFT, ndl)
     b2 = _smooth(DEEP_T - SOFT, DEEP_T + SOFT, ndl)
     if soft is not None and soft.any():
@@ -54,6 +57,9 @@ def shade(base, base2, wy, yr, gloss, shine, nv, ss=3, wp=None, gmode=None, gc=N
             bb = ndimage.gaussian_filter(b * k, sigma=sig)
             kk = ndimage.gaussian_filter(k, sigma=sig)
             b[:] = np.where(soft, bb / np.maximum(kk, 1e-6), b)
+    if shadow is not None:
+        # cast shadow: the lit band (and the specular / hair highlight) only exist where the shadow map sees the key light
+        b1 = b1 * shadow
     b1, b2 = b1[..., None], b2[..., None]
     out = col * DEEP_TINT
     tmp = col * SHADE_TINT
@@ -68,6 +74,8 @@ def shade(base, base2, wy, yr, gloss, shine, nv, ss=3, wp=None, gmode=None, gc=N
     sp = np.clip(nvh @ HALF, 0, 1)
     g = np.clip((gloss - 0.15) / 0.6, 0, 1)
     hard = (_smooth(0.955, 0.975, sp) * g * (ndl > 0))[..., None]
+    if shadow is not None:
+        hard = hard * shadow[..., None]
     out = out * (1 - 0.80 * hard) + (col * 0.40 + 0.55) * 0.80 * hard
     del nvh, sp, g, hard, ndl
     # hair highlight band: a clean arc on the upper part of the head. Normals are blurred first so bumpy blob hair
@@ -75,6 +83,8 @@ def shade(base, base2, wy, yr, gloss, shine, nv, ss=3, wp=None, gmode=None, gc=N
     nvb = ndimage.gaussian_filter(nv, sigma=(2.5 * ss, 2.5 * ss, 0))
     ring = np.exp(-(((nvb[..., 1] - 0.42) / 0.13) ** 2)) * _smooth(0.25, 0.55, nvb[..., 2]) * (0.4 + 0.6 * b1[..., 0])
     band = (_smooth(0.55, 0.70, ring) * shine)[..., None]
+    if shadow is not None:
+        band = band * (0.35 + 0.65 * shadow[..., None])
     out = out * (1 - 0.50 * band) + (col * 0.35 + 0.65) * 0.50 * band
     del nvb, ring, band
     # rim light on the lit side, tinted by the surface colour
