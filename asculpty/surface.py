@@ -103,13 +103,19 @@ class Field:
         count, labels = connected_components(graph, directed=False)
         face_labels = labels[mesh.faces[:, 0]]
         p = mesh.positions[mesh.faces].astype(np.float64)
-        volumes = np.abs(np.bincount(face_labels, weights=np.einsum("ij,ij->i", p[:, 0],
-                                    np.cross(p[:, 1], p[:, 2])) / 6, minlength=count))
+        signed = np.bincount(face_labels, weights=np.einsum("ij,ij->i", p[:, 0], np.cross(p[:, 1], p[:, 2])) / 6, minlength=count)
+        volumes = np.abs(signed)
+        cavities = signed < 0                      # sealed voids inside a union (inside-out shells): invisible, never valid geometry
         areas = np.bincount(face_labels, weights=mesh.areas, minlength=count)
         voxel = float(np.prod(self.spacing))
         slivers = (volumes < voxel * 0.02) & (areas < float(np.max(self.spacing) ** 2) * 2)
+        drop = np.zeros(count, bool)
         if np.any(slivers) and not np.all(slivers) and volumes[slivers].sum() < volumes.sum() * 0.001:
-            self.last_cleanup = {"removed_components": int(slivers.sum()),
-                                 "removed_volume_m3": float(volumes[slivers].sum())}
-            mesh = mesh.replace(faces=mesh.faces[~slivers[face_labels]]).clean()
+            drop |= slivers
+        if np.any(cavities) and not np.all(cavities):
+            drop |= cavities
+        if drop.any() and not drop.all():
+            self.last_cleanup = {"removed_components": int(drop.sum()), "removed_cavities": int(cavities.sum()),
+                                 "removed_volume_m3": float(volumes[drop].sum())}
+            mesh = mesh.replace(faces=mesh.faces[~drop[face_labels]]).clean()
         return mesh

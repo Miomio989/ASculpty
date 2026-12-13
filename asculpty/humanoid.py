@@ -12,7 +12,7 @@ STYLES = {
     "real": dict(heads=7.3, headmul=1.00, width=1.00, wexp=1.0, limb=1.00, neck=1.00, hipmul=1.00, arm=1.00, foot=1.00, eye=0.0125),
     "anime": dict(heads=5.9, headmul=1.00, width=0.92, wexp=1.0, limb=0.95, neck=0.88, hipmul=1.07, arm=0.98, foot=1.05, eye=0.0205),
     # toon: semi-realistic cartoon (Clash of Clans / Zynga register): realistic face construction, big head, big expressive eyes, chunky readable limbs
-    "toon": dict(heads=5.9, headmul=1.00, width=0.98, wexp=1.0, limb=1.04, neck=0.90, hipmul=1.03, arm=0.97, foot=1.02, eye=0.0172),
+    "toon": dict(heads=5.9, headmul=1.00, width=0.98, wexp=1.0, limb=1.04, neck=0.90, hipmul=1.03, arm=0.97, foot=1.02, eye=0.0206),
     "chibi": dict(heads=3.0, headmul=1.00, width=1.10, wexp=0.5, limb=1.45, neck=0.55, hipmul=1.00, arm=0.85, foot=1.25, eye=0.024),
 }
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
@@ -71,7 +71,7 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     def HY(v):                                      # height above the chin, in head-scale units
         return chin + v * hs
     # ---------------- head: cranium, brow, cheeks, nose, lips, jaw, ears ----------------
-    eye_y = HY(0.110 if anime else 0.114 if toon else 0.118)
+    eye_y = HY(0.110 if anime else 0.100 if toon else 0.118)
     eye_x, eye_r = 0.034 * hs * (1.22 if anime else 1.15 if style != "real" else 1.0), st["eye"] * hs
     eye_z = (0.064 if style == "anime" else 0.086) * hs
     if anime:
@@ -99,7 +99,7 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
         add("sphere", "head", 0.020 * hs, c=P(0.050 * hs, eye_y - 0.024 * hs, 0.060 * hs), r=0.024 * hs, sym=True)          # cheekbones
         brow = 0.6 if anime else 0.8 if chibi or toon else 1.0
         add("ell", "head", 0.012 * hs, c=P(0.030 * hs, eye_y + 0.030 * hs, 0.066 * hs), r=P(0.032 * hs, 0.0085 * hs * brow, 0.022 * hs), sym=True)   # brow ridge
-        nose = 0.7 if anime else 0.5 if chibi else 0.74 if toon else 1.0
+        nose = 0.7 if anime else 0.5 if chibi else 0.86 if toon else 1.0
         add("capsule", "head", 0.014 * hs, a=P(0, eye_y - 0.004 * hs, 0.080 * hs), b=P(0, HY(0.060), 0.094 * hs + 0.004 * hs * nose), ra=0.010 * hs * nose, rb=0.015 * hs * nose)   # bridge
         add("sphere", "head", 0.010 * hs, c=P(0, HY(0.054), 0.099 * hs + 0.005 * hs * nose), r=0.0125 * hs * nose)          # tip
         add("sphere", "head", 0.008 * hs, c=P(0.0175 * hs, HY(0.052), 0.088 * hs), r=0.0105 * hs * nose, sym=True)         # nostril wings
@@ -110,7 +110,7 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
         add("sphere", "head", 0.006 * hs, c=P(0.083 * hs, eye_y - 0.040 * hs, -0.014 * hs), r=0.0095 * hs * ear, sym=True)  # lobes
         add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.32, eye_r * 1.02, eye_r * 1.25), sym=True)   # almond sockets (lids = their rims)
     if ears == "pointed":                            # elf ears: a tapering tip swept up and back, blended onto the ear base
-        add("capsule", "head", 0.010 * hs, a=P(0.076 * hs, eye_y - 0.012 * hs, -0.010 * hs), b=P((0.112 if toon else 0.125) * hs, eye_y + (0.034 if toon else 0.050) * hs, (-0.040 if toon else -0.050) * hs), ra=(0.022 if toon else 0.017) * hs, rb=0.004 * hs, sym=True)
+        add("capsule", "head", 0.010 * hs, a=P(0.076 * hs, eye_y - 0.012 * hs, -0.010 * hs), b=P((0.122 if toon else 0.125) * hs, eye_y + (0.052 if toon else 0.050) * hs, (-0.046 if toon else -0.050) * hs), ra=(0.023 if toon else 0.017) * hs, rb=0.004 * hs, sym=True)
     # ---------------- neck / shoulder girdle / torso ----------------
     neck_top, neck_bot = chin + 0.035 * hs, min(Y(1.475 if anime else 1.43), chin - 0.01)   # anime: shorter neck (no giraffe)
     nr = 0.054 * sw * st["neck"] * bw ** 0.4 * (0.92 if fem else 1) * (1.05 if anime else 1)
