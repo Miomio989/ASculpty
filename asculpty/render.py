@@ -3,6 +3,8 @@
 A visibility buffer (triangle id + barycentrics per pixel) is rasterised once; all shading modes are then
 vectorised per-pixel computations. The agent judges models by looking at these images.
 """
+import ctypes
+import gc
 import math
 
 import numpy as np
@@ -123,6 +125,11 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
     Wp, Hp = max(64, min(Wp, size * 2)), size
     scale = (1 - 2 * margin) * min(Wp / max(ext_x, 1e-9), Hp / max(ext_y, 1e-9))
     W, H = Wp * ss, Hp * ss
+    # pixel budget: a square close-up panel at ss=3 can exceed 7M px and OOM a 2 GB agent box;
+    # trade one supersampling step for staying alive (deterministic, still >= 2x AA)
+    while W * H > 6_000_000 and ss > 1:
+        ss -= 1
+        W, H = Wp * ss, Hp * ss
     q = P - ctr
     vx, vy, vz = q @ r, q @ u, q @ f
     if persp > 0:
@@ -138,38 +145,61 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
     tid = np.where(tid_f >= 0, idx[np.maximum(tid_f, 0)], -1)
     bar = bar_f[..., ::-1]
     hit = tid >= 0
-    t = np.maximum(tid, 0)
+    t = np.maximum(tid, 0).astype(np.int32)
+    del tid_f, bar_f, tid
     img = np.empty((H, W, 3), np.float32)
     img[:] = np.array(bg, np.float32) * (1 - 0.12 * np.linspace(0, 1, H, dtype=np.float32))[:, None, None]
     tri = F[t]
-    verts_n = _vertex_normals(P, F)
+    verts_n = _vertex_normals(P, F).astype(np.float32)
+    P32 = P.astype(np.float32)
     b0, b1, b2 = bar[..., 0:1], bar[..., 1:2], bar[..., 2:3]
     if mode == "flat":
-        fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+        fn = np.cross(P32[F[:, 1]] - P32[F[:, 0]], P32[F[:, 2]] - P32[F[:, 0]])
         n = fn[t] / np.maximum(np.linalg.norm(fn[t], axis=-1, keepdims=True), 1e-20)
     else:
-        n = verts_n[tri[..., 0]] * b0 + verts_n[tri[..., 1]] * b1 + verts_n[tri[..., 2]] * b2
+        n = verts_n[tri[..., 0]] * b0
+        n += verts_n[tri[..., 1]] * b1
+        n += verts_n[tri[..., 2]] * b2
         n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-20)
         if mode == "toon":
             sfv = _extras(items)[5]
             if sfv.any():                      # anime shading: blend toward heavily smoothed normals on `soft=` materials (clean, painted-looking shadow shapes)
                 ns = _soft_normals(P, F, verts_n)
-                n2 = ns[tri[..., 0]] * b0 + ns[tri[..., 1]] * b1 + ns[tri[..., 2]] * b2
+                n2 = ns[tri[..., 0]] * b0
+                n2 += ns[tri[..., 1]] * b1
+                n2 += ns[tri[..., 2]] * b2
                 sf = sfv[t][..., None]
-                n = n * (1 - sf) + n2 * sf
+                n *= (1 - sf)
+                n += n2 * sf
+                del n2, sf
                 n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-20)
-    nv = np.stack((n @ r, n @ u, -(n @ f)), -1)             # view space: x right, y up, z toward the viewer
+    r32, u32, f32 = r.astype(np.float32), u.astype(np.float32), f.astype(np.float32)
+    nv = np.stack((n @ r32, n @ u32, -(n @ f32)), -1)             # view space: x right, y up, z toward the viewer
+    del n
     base = C[t].astype(np.float32)
     if mode == "toon":
         C2, YR, GL, SH, GID, _SF, GM, GC, GR = _extras(items)
-        wy = P[tri[..., 0], 1] * b0[..., 0] + P[tri[..., 1], 1] * b1[..., 0] + P[tri[..., 2], 1] * b2[..., 0]
-        wp = P[tri[..., 0]] * b0 + P[tri[..., 1]] * b1 + P[tri[..., 2]] * b2
-        col = toon.shade(base, C2[t], wy, YR[t], GL[t], SH[t], nv, ss=ss, wp=wp, gmode=GM[t], gc=GC[t], gr=GR[t])
-        img = np.where(hit[..., None], col, img)
+        wy = P32[tri[..., 0], 1] * b0[..., 0]
+        wy += P32[tri[..., 1], 1] * b1[..., 0]
+        wy += P32[tri[..., 2], 1] * b2[..., 0]
+        wp = P32[tri[..., 0]] * b0
+        wp += P32[tri[..., 1]] * b1
+        wp += P32[tri[..., 2]] * b2
+        soft = (_SF[t] > 0.5)
+        c2t, yrt = C2[t].astype(np.float32), YR[t].astype(np.float32)
+        glt, sht, gmt, gid_t = GL[t].astype(np.float32), SH[t].astype(np.float32), GM[t], GID[t]
+        fnw = np.cross(P32[F[:, 1]] - P32[F[:, 0]], P32[F[:, 2]] - P32[F[:, 0]])
+        fnw /= np.maximum(np.linalg.norm(fnw, axis=1, keepdims=True), 1e-20)
+        fnw_t = fnw[t]
+        extent = float(np.linalg.norm(hi - lo))
+        # release every large gather/index buffer BEFORE the shading spike: a 900px ss=3 sheet must fit a 2 GB box
+        del C2, YR, GL, SH, GID, _SF, GM, fnw, tri, t, bar, b0, b1, b2, verts_n, P32
+        col = toon.shade(base, c2t, wy, yrt, glt, sht, nv, ss=ss, wp=wp, gmode=gmt, gc=GC, gr=GR, soft=soft)
+        np.copyto(img, col, where=hit[..., None])
+        del c2t, yrt, glt, sht, gmt, wy, wp, nv, base
         if lw > 0:
-            fnw = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
-            fnw = (fnw / np.maximum(np.linalg.norm(fnw, axis=1, keepdims=True), 1e-20)).astype(np.float32)
-            img = toon.ink(img, col, hit, zb, GID[t], fnw[t], float(np.linalg.norm(hi - lo)), ss, Hp, lw, no_crease=(_SF[t] > 0.5))
+            img = toon.ink(img, col, hit, zb, gid_t, fnw_t, extent, ss, Hp, lw, no_crease=soft)
+        del col, gid_t, fnw_t, soft
     elif mode == "normal":
         col = nv * 0.5 + 0.5
     else:
@@ -211,7 +241,16 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
         d.line((10, Hp - 18, 10, Hp - 10), fill=(40, 40, 60), width=2)
         d.line((10 + L, Hp - 18, 10 + L, Hp - 10), fill=(40, 40, 60), width=2)
         d.text((14 + L, Hp - 24), f"{m:g} m", fill=(40, 40, 60), font=fnt)
+    _release_heap()
     return out
+
+
+def _release_heap():
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
 
 
 def _pixel_edge(sx, sy, tri, bar, width):

@@ -14,11 +14,11 @@ height, scaled with `lw`; deliberately hair-thin): silhouette (outward only, lik
 import numpy as np
 from scipy import ndimage
 
-KEY = np.array([-0.32, 0.52, 0.80])
+KEY = np.array([-0.32, 0.52, 0.80], np.float32)
 KEY = KEY / np.linalg.norm(KEY)
-RIM_DIR = np.array([0.75, 0.25, -0.45])
+RIM_DIR = np.array([0.75, 0.25, -0.45], np.float32)
 RIM_DIR = RIM_DIR / np.linalg.norm(RIM_DIR)
-HALF = KEY + np.array([0.0, 0.0, 1.0])
+HALF = KEY + np.array([0.0, 0.0, 1.0], np.float32)
 HALF = HALF / np.linalg.norm(HALF)
 LIT_T, DEEP_T, SOFT = 0.12, -0.60, 0.022             # band thresholds on N.L and the (anti-aliasing) softness of each cel edge
 SHADE_TINT = np.array([0.80, 0.75, 0.90], np.float32)  # shadow = base * cool tint (Koikatsu-style hue-shifted shadow)
@@ -31,7 +31,7 @@ def _smooth(e0, e1, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def shade(base, base2, wy, yr, gloss, shine, nv, ss=3, wp=None, gmode=None, gc=None, gr=None):
+def shade(base, base2, wy, yr, gloss, shine, nv, ss=3, wp=None, gmode=None, gc=None, gr=None, soft=None):
     """Per-pixel cel colour. base/base2: (H,W,3) top/bottom colour; wy: world height; yr: (H,W,2) gradient range;
     gloss/shine: (H,W) material factors; nv: view-space unit normals (x right, y up, z toward the viewer)."""
     span = np.maximum(yr[..., 1] - yr[..., 0], 1e-6)
@@ -40,11 +40,28 @@ def shade(base, base2, wy, yr, gloss, shine, nv, ss=3, wp=None, gmode=None, gc=N
         d = np.linalg.norm(wp - gc, axis=-1)
         tr = _smooth(0.0, 1.0, 1.0 - np.clip(d / np.maximum(gr, 1e-6), 0.0, 1.0))[..., None]
         t = np.where((gmode > 0.5)[..., None], tr, t)
-    col = (base2 * (1 - t) + base * t).astype(np.float32)
+    col = base2 * (1 - t)
+    col += base * t
     ndl = nv @ KEY
-    b1 = _smooth(LIT_T - SOFT, LIT_T + SOFT, ndl)[..., None]
-    b2 = _smooth(DEEP_T - SOFT, DEEP_T + SOFT, ndl)[..., None]
-    out = col * DEEP_TINT * (1 - b2) + (col * SHADE_TINT * (1 - b1) + col * b1) * b2
+    b1 = _smooth(LIT_T - SOFT, LIT_T + SOFT, ndl)
+    b2 = _smooth(DEEP_T - SOFT, DEEP_T + SOFT, ndl)
+    if soft is not None and soft.any():
+        # skin: the cel terminator is piecewise-linear across triangles; a small screen-space blur of the band
+        # fields removes the polygonal stair-step on big close-up faces without touching crisp cloth bands
+        sig = max(1.0, 1.1 * ss)
+        k = soft.astype(np.float32)
+        for b in (b1, b2):
+            bb = ndimage.gaussian_filter(b * k, sigma=sig)
+            kk = ndimage.gaussian_filter(k, sigma=sig)
+            b[:] = np.where(soft, bb / np.maximum(kk, 1e-6), b)
+    b1, b2 = b1[..., None], b2[..., None]
+    out = col * DEEP_TINT
+    tmp = col * SHADE_TINT
+    tmp *= (1 - b1)
+    tmp += col * b1
+    out *= (1 - b2)
+    out += tmp * b2
+    del tmp
     # hard anime specular: one painted gloss shape, stretched vertically (a streak, not a white dot), tinted by the surface
     nvh = nv * np.array([1.0, 0.55, 1.0], np.float32)
     nvh = nvh / np.maximum(np.linalg.norm(nvh, axis=-1, keepdims=True), 1e-9)
@@ -52,16 +69,19 @@ def shade(base, base2, wy, yr, gloss, shine, nv, ss=3, wp=None, gmode=None, gc=N
     g = np.clip((gloss - 0.15) / 0.6, 0, 1)
     hard = (_smooth(0.955, 0.975, sp) * g * (ndl > 0))[..., None]
     out = out * (1 - 0.80 * hard) + (col * 0.40 + 0.55) * 0.80 * hard
+    del nvh, sp, g, hard, ndl
     # hair highlight band: a clean arc on the upper part of the head. Normals are blurred first so bumpy blob hair
     # gives one smooth painted band instead of noisy streaks that follow every tessellation bump.
     nvb = ndimage.gaussian_filter(nv, sigma=(2.5 * ss, 2.5 * ss, 0))
     ring = np.exp(-(((nvb[..., 1] - 0.42) / 0.13) ** 2)) * _smooth(0.25, 0.55, nvb[..., 2]) * (0.4 + 0.6 * b1[..., 0])
     band = (_smooth(0.55, 0.70, ring) * shine)[..., None]
     out = out * (1 - 0.50 * band) + (col * 0.35 + 0.65) * 0.50 * band
+    del nvb, ring, band
     # rim light on the lit side, tinted by the surface colour
     rim = (_smooth(0.60, 0.74, 1 - nv[..., 2]) * _smooth(-0.1, 0.35, nv @ RIM_DIR))[..., None]
-    out = out + (col * 0.30 + 0.05) * rim * 0.55
-    return np.clip(out, 0, 1)
+    out += (col * 0.30 + 0.05) * rim * 0.55
+    np.clip(out, 0, 1, out=out)
+    return out
 
 
 def _nb(a, dy, dx, fill):
@@ -108,6 +128,10 @@ def ink(img, col, hit, z, gid, fn, extent, ss, out_h, lw=1.0, tone=0.24, no_crea
     if not cov.any():
         return img
     idx = ndimage.distance_transform_edt(~hit, return_distances=False, return_indices=True)
-    nearest = col[idx[0], idx[1]]                              # background ink pixels borrow the colour of the form they outline
-    inkc = nearest * tone + np.array([0.020, 0.008, 0.035], np.float32)
-    return img * (1 - cov[..., None]) + inkc * cov[..., None]
+    inkc = col[idx[0], idx[1]]                                 # background ink pixels borrow the colour of the form they outline
+    inkc *= tone
+    inkc += np.array([0.020, 0.008, 0.035], np.float32)
+    cov3 = cov[..., None]
+    img *= (1 - cov3)
+    img += inkc * cov3
+    return img
