@@ -61,6 +61,96 @@ def cmd_lock(ctx, a):
     ctx.say(f"lock -> blob {name}: +{added} capsules ({len(B[name]['nodes'])} nodes), length {np.linalg.norm(np.diff(path, axis=0), axis=1).sum():.3f} m" + (f", ribbon w={w}" if w > 0 else ""))
 
 
+def _frames(path, side):
+    """Orthonormal (T, W, D) frame per path point: T tangent, W the braid's width direction (closest to `side`), D = T x W (depth)."""
+    T = np.gradient(path, axis=0)
+    T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-12)
+    W = side[None, :] - (T @ side)[:, None] * T
+    bad = np.linalg.norm(W, axis=1) < 1e-6                       # tangent parallel to `side`: fall back to another axis
+    if bad.any():
+        alt = np.array([0.0, 0.0, 1.0]) if abs(side[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+        W[bad] = alt[None, :] - (T[bad] @ alt)[:, None] * T[bad]
+    W /= np.maximum(np.linalg.norm(W, axis=1, keepdims=True), 1e-12)
+    return T, W, np.cross(T, W)
+
+
+@command("braid")
+def cmd_braid(ctx, a):
+    """braid BLOB pts="x,y,z x,y,z ..." r=half_width0,half_width1,.. [pitch=0.045 strands=3 flat=0.8 mode=links|plait|rope side=1,0,0 k=0.0035 seg=0 tag=hair sym=x]:
+    a plaited braid swept along a spline, as capsule chains on a blob (it fuses into the head blob = one watertight surface). `links` (default) stacks slanted leaf-shaped
+    links that alternate side and depth: the chunky, readable cartoon plait; `plait` interlaces thin capsule strands over/under; `rope` twists
+    them as a helix. `r` is the braid's half width (tapers along it), `pitch` the length of one
+    full weave period, `flat` the depth/width ratio, `side` the direction the braid is widest in (the plane the strands swing in)."""
+    name = a.pos.pop(0) if a.pos else fail('braid BLOB pts="x,y,z x,y,z ..." r=r0,r1,.. [pitch= strands= flat= mode= side= k= tag= sym=x]')
+    B = ctx.scene.blobs
+    if name not in B:
+        fail(f"no blob '{name}' (blobs: {' '.join(B) or 'none'}); create it with `blob new {name}`")
+    raw = a.str("pts")
+    try:
+        pts = np.array([[float(v) for v in t.split(",")] for t in (raw or "").split()])
+    except ValueError:
+        fail('braid pts must look like "x,y,z x,y,z ..."')
+    if pts.ndim != 2 or pts.shape[1] != 3 or len(pts) < 2:
+        fail('braid needs pts="x,y,z x,y,z ..." (>= 2 points)')
+    radii = np.asarray(a.vec("r", 0, None, False), float)
+    pitch, ns, flat = a.num("pitch", 0.045), max(2, a.int("strands", 3)), a.num("flat", 0.8)
+    mode, k, tag = a.enum("mode", ("links", "plait", "rope"), "links"), a.num("k", 0.0035), a.str("tag", "hair")
+    side = np.asarray(a.vec("side", 3, [1.0, 0.0, 0.0]), float)
+    if pitch <= 1e-4 or np.linalg.norm(side) < 1e-9:
+        fail("braid: pitch must be > 0 and side a non-zero vector")
+    side = side / np.linalg.norm(side)
+    pre = _spline(pts, 64)
+    length = float(np.linalg.norm(np.diff(pre, axis=0), axis=1).sum())
+    seg = a.int("seg", 0) or int(np.clip(np.ceil(length / pitch * 10), 12, 400))              # ~10 stations per weave period
+    path = _spline(pts, seg)
+    arc = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    R = np.interp(np.linspace(0, 1, seg + 1), np.linspace(0, 1, len(radii)), radii) if len(radii) > 1 else np.full(seg + 1, radii[0])
+    T, W, D = _frames(path, side)
+    sym = a.str("sym") == "x"
+    amp, rs = 0.45 * R, 0.55 * R                                                            # strand swing and strand radius: width = amp + rs = R
+    added = 0
+
+    def put(p0, p1, r0, r1, kk):
+        nonlocal added
+        n = {"t": "capsule", "op": "add", "k": float(kk), "tag": tag, "a": p0.tolist(), "b": p1.tolist(), "ra": float(r0), "rb": float(r1)}
+        if sym:
+            n["sym"] = "x"
+        blobmod.validate(n)
+        B[name]["nodes"].append(n)
+        added += 1
+    for j in range(seg):                                                                    # the core keeps the weave from showing daylight
+        put(path[j], path[j + 1], (0.68 if mode == "links" else 0.40) * R[j], (0.68 if mode == "links" else 0.40) * R[j + 1], k if j == 0 else 0.002)
+    if mode == "links":
+        # one leaf-shaped ellipsoid every half period, alternating left/right and front/back, slanted towards the centre line: V-shaped imbrication
+        alpha = np.radians(a.num("slant", 48.0))
+        nl = max(2, int(np.floor(arc[-1] / (pitch / 2))))
+        for m in range(nl + 1):
+            sj = min(m * pitch / 2 + pitch / 4, arc[-1])
+            j = int(np.clip(np.searchsorted(arc, sj), 0, seg))
+            sg = 1.0 if m % 2 == 0 else -1.0
+            Rj = R[j]
+            c = path[j] + W[j] * (sg * 0.25 * Rj) + D[j] * (flat * 0.30 * Rj * (1.0 if (m // 2) % 2 == 0 else -1.0) * sg)
+            u = np.cos(alpha) * T[j] - sg * np.sin(alpha) * W[j]
+            u /= np.linalg.norm(u)
+            v = np.cross(D[j], u)
+            v /= np.linalg.norm(v)
+            ax = np.array([u, v, np.cross(u, v)])
+            n = {"t": "ell", "op": "add", "k": float(min(k, 0.003)), "tag": tag, "c": c.tolist(), "r": [float(0.52 * pitch * (Rj / R[0]) ** 0.6 + 0.30 * Rj), float(0.56 * Rj), float(0.62 * Rj * flat + 0.2 * Rj)], "ax": ax.tolist()}
+            if sym:
+                n["sym"] = "x"
+            blobmod.validate(n)
+            B[name]["nodes"].append(n)
+            added += 1
+    th0 = 2 * np.pi * arc / pitch
+    for i in range(ns if mode != "links" else 0):
+        th = th0 + 2 * np.pi * i / ns
+        dep = np.cos(th) if mode == "rope" else np.sin(2 * th)
+        c = path + W * (amp * np.sin(th))[:, None] + D * (amp * flat * dep)[:, None]
+        for j in range(seg):
+            put(c[j], c[j + 1], rs[j], rs[j + 1], k if j == 0 else min(k, 0.0025))
+    ctx.say(f"braid -> blob {name}: +{added} capsules ({len(B[name]['nodes'])} nodes), {ns} strands, {mode}, length {length:.3f} m, {length / pitch:.1f} weave periods")
+
+
 def _stroke(ctx, name, on, pts, r, mat, sym=True, lift=0.0006, replace=True):
     from .cmds_garment import cmd_stroke
     toks = ["stroke", f"name={name}", f"on={','.join(on)}", "pts=" + " ".join(f"{x:.5f},{y:.5f}" for x, y in pts),

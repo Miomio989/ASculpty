@@ -83,7 +83,7 @@ def cmd_blob(ctx, a):
 # ---------------------------------------------------------------- character generator
 def _eye_res(ctx, style):
     """Eyeball tessellation: fine discs for CGi anime/chibi, the legacy 12x12 everywhere else (realtime budgets are tight)."""
-    return (72, 96) if ctx.scene.mode == "cgi" and style == "anime" else (36, 48) if ctx.scene.mode == "cgi" and style != "real" else (12, 12)
+    return (72, 96) if ctx.scene.mode == "cgi" and style in ("anime", "toon") else (36, 48) if ctx.scene.mode == "cgi" and style != "real" else (12, 12)
 
 
 def _eyes(ctx, name, eyes, style, skinned):
@@ -103,8 +103,8 @@ def _eyes(ctx, name, eyes, style, skinned):
     cF /= np.maximum(np.linalg.norm(cF, axis=1, keepdims=True), 1e-9)
     ang = np.degrees(np.arccos(np.clip(-cF[:, 2], -1, 1)))                           # angle from the gaze axis
     step = 180.0 / rings
-    iris_a = {"real": 31.0, "anime": 80.0, "chibi": 62.0}.get(style, 40.0)
-    pupil_a = {"real": 12.0, "anime": 26.0, "chibi": 22.0}.get(style, 15.0)
+    iris_a = {"real": 31.0, "anime": 80.0, "toon": 56.0, "chibi": 62.0}.get(style, 40.0)
+    pupil_a = {"real": 12.0, "anime": 26.0, "toon": 21.0, "chibi": 22.0}.get(style, 15.0)
     iris_a, pupil_a = round(iris_a / step) * step + 1e-6, round(pupil_a / step) * step + 1e-6       # zone borders on ring borders: clean discs
     hi1, hi2 = np.array([0.34, 0.40, -1.0]), np.array([-0.30, -0.34, -1.0])
     hi1, hi2 = hi1 / np.linalg.norm(hi1), hi2 / np.linalg.norm(hi2)
@@ -117,7 +117,7 @@ def _eyes(ctx, name, eyes, style, skinned):
             slot = np.where((d @ hi1 > np.cos(np.radians(9.0 * hk))) | (d @ hi2 > np.cos(np.radians(4.5 * hk))), 4, slot)
         parts.append(Mesh(Pm * [sg, 1, 1] + [sg * cx, cy, cz], F if sg > 0 else F[:, ::-1], material_ids=slot, name=name))
     mesh = parts[0].merged(parts[1])
-    iris = "#3b6e8f" if style != "anime" else "#2fa3c7"
+    iris = "#2fa3c7" if style == "anime" else "#3b8fd0" if style == "toon" else "#3b6e8f"
     rim = "#" + "".join(f"{int(int(iris[i:i + 2], 16) * 0.30):02x}" for i in (1, 3, 5))
     for s, c in (("eye_white", "#f4f1ec"), ("iris", iris), ("pupil", "#0b0b0d"), ("iris_rim", rim), ("eye_hi", "#ffffff")):
         if s not in ctx.scene.mats or s in ("eye_white", "pupil"):
@@ -143,11 +143,11 @@ def _decimate_character(mesh, slots, target, detail):
 def cmd_gen(ctx, a):
     kind = a.pos.pop(0) if a.pos else None
     if kind != "human":
-        fail("gen human [name=hero style=real|anime|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose armangle=deg ears=round|pointed cell= tris= facedetail=0.3 polish=3 skin=1 eyes=1 skincolor=#hex replace=1]")
+        fail("gen human [name=hero style=real|anime|toon|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose armangle=deg ears=round|pointed cell= tris= facedetail=0.3 polish=3 skin=1 eyes=1 skincolor=#hex replace=1]")
     s = ctx.scene
     style = a.enum("style", tuple(character.STYLES), "real")
     cgi = s.mode == "cgi"
-    height = a.num("height", {"real": 1.75, "anime": 1.65, "chibi": 1.0}[style])
+    height = a.num("height", {"real": 1.75, "anime": 1.65, "toon": 1.62, "chibi": 1.0}[style])
     name, sex, build = a.str("name", "hero"), a.enum("sex", ("n", "f", "m"), "n"), a.num("build", 0.5)
     fingers, pose = a.bool("fingers", cgi), a.enum("pose", ("apose", "tpose"), "apose")
     cell_arg = a.has("cell")
