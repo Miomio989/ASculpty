@@ -80,3 +80,15 @@ def test_exporter_splits_normals_at_creases(tmp_path, monkeypatch):
     assert _glb_vertex_count(tmp_path / "b.glb") == 24                        # a hard-edged cube exports 4 verts per face, like a DCC tool would
     s_verts = _glb_vertex_count(tmp_path / "s.glb")
     assert s_verts == len(prims.sphere((0.5, 0.5, 0.5), 8).positions)        # a smooth sphere is not split
+
+
+def test_blob_build_is_chunk_invariant():
+    """Memory-bounded blob evaluation (x-slabs + running arg-min) must give exactly the unchunked surface and region tags."""
+    from asculpty import blob
+    nodes = [{"t": "ell", "c": [0, 0, 0], "r": [0.2, 0.1, 0.15], "k": 0.02, "tag": "a", "op": "add"},
+             {"t": "capsule", "a": [0.1, 0, 0], "b": [0.3, 0.2, 0], "ra": 0.05, "rb": 0.03, "k": 0.02, "tag": "b", "op": "add"},
+             {"t": "sphere", "c": [0, 0.1, 0], "r": 0.04, "k": 0.0, "tag": "c", "op": "sub"}]
+    big, slots1, _ = blob.build(nodes, 0.012, "x", chunk=10_000_000)
+    small, slots2, _ = blob.build(nodes, 0.012, "x", chunk=700)
+    assert slots1 == slots2 and np.array_equal(big.faces, small.faces) and np.allclose(big.positions, small.positions)
+    assert np.array_equal(big.material_ids, small.material_ids) and set(big.material_ids.tolist()) == {0, 1}

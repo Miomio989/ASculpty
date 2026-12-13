@@ -1,48 +1,48 @@
 {
-  "iteration": "0.10.0",
+  "iteration": "0.11.0",
   "policy": "Remade from scratch every major update iteration; the previous iteration's scripts and JPEGs are deleted. Each example ships exactly one JPG (several views side by side). Plain colours and gradients only, no image textures. This manifest must match the files on disk (enforced by tests).",
   "render": "see each example's `render` field",
   "examples": [
     {
-      "id": "ranger",
-      "title": "Ranger",
-      "style": "realistic",
-      "target": "real-time (<= 8000 tris, Oblivion class)",
-      "script": "ranger.asc",
-      "image": "ranger.jpg",
-      "render": "view sheet mode=pbr ... floor=1 (GGX + shadow + AO)",
-      "description": "Less stylized (realistic proportions) real-time character: skinned 27-bone body, single-layer jacket/trousers/boots/gloves (clothe thick=0 hide=1), hair cap, belt; 7.5k tris total.",
+      "id": "chest",
+      "title": "Iron-bound chest",
+      "style": "stylized-realistic hard-surface prop",
+      "target": "real-time (<= 8000 tris, Oblivion class; 3.8k used)",
+      "script": "chest.asc",
+      "image": "chest.jpg",
+      "render": "view sheet mode=pbr views=az218el20,az148el20,az180el6 floor=1",
+      "description": "Static real-time prop built only from true bevels (`box round=`): three bevelled body boards with real seams, corner posts and feet, a flattened half-cylinder lid cut at the seam, iron straps that continue over the arch, brass rivets and lock plate, side rings.",
       "build": [
         "asculpty session new mode=realtime tier=oblivion force=1",
-        "asculpty session run examples/ranger.asc"
+        "asculpty session run examples/chest.asc"
       ]
     },
     {
-      "id": "demon",
-      "title": "Demon",
-      "style": "toon",
-      "target": "CGi high-poly (hundreds of thousands of tris)",
-      "script": "demon.asc",
-      "image": "demon.jpg",
-      "render": "view sheet mode=toon views=front,3q,left,back inset=face",
-      "description": "More stylized high-poly character (WoW register): red toon brute with swept-back mane, curved horns, tail, steel pauldrons with gold spikes, gold bracers, leather trousers, armoured boots.",
+      "id": "teapot",
+      "title": "Teapot",
+      "style": "glazed porcelain with gold trim",
+      "target": "CGi high-poly (~170k tris)",
+      "script": "teapot.asc",
+      "image": "teapot.jpg",
+      "render": "view sheet mode=pbr views=az150el16,az212el18,az180el58 floor=1",
+      "description": "CGi hero prop: belly, foot, collar, spout and handle are ONE SDF blob (dense capsule chains joined hard, body blended in with fillets), a separate lathe lid with a gold bead and knob, gold lines as exact `cut` borders limited to the belly radius at each height.",
       "build": [
-        "asculpty session new mode=cgi tris=500000 force=1",
-        "asculpty session run examples/demon.asc"
+        "asculpty session new mode=cgi force=1",
+        "asculpty session run examples/teapot.asc"
       ]
     },
     {
-      "id": "study",
-      "title": "Study (cutaway room)",
-      "style": "stylized-realistic scenery",
-      "target": "real-time static scenery (< 8000 tris)",
-      "script": "study.asc",
-      "image": "study.jpg",
-      "render": "view sheet mode=pbr views=az212el28,az252el24",
-      "description": "Small indoor diorama: floor slab with planks, back wall with a window, side wall with a bookshelf, desk + chair, rug, lamp, plant, frames. The two walls on the camera side are removed so the interior reads clearly.",
+      "id": "mushrooms",
+      "title": "Fly agarics",
+      "style": "stylized toon organic",
+      "target": "CGi high-poly (~205k tris)",
+      "script": "mushrooms.asc",
+      "image": "mushrooms.jpg",
+      "render": "view sheet mode=toon views=az215el18,az150el14,az188el7",
+      "description": "Three mushrooms, their moss mound and pebbles as ONE SDF blob: carved cap undersides, raised spot bumps, region materials with radial/linear gradients, gills painted by exact ellipsoid iso-line cuts.",
       "build": [
-        "asculpty session new mode=realtime tier=oblivion force=1",
-        "asculpty session run examples/study.asc"
+        "asculpty session new mode=cgi force=1",
+        "asculpty session run examples/mushrooms.asc"
       ]
     }
   ]

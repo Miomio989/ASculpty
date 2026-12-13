@@ -17,7 +17,7 @@ Treat `review_required` in every report as a mandatory checklist, not a formalit
 - **Slivers.** Realtime QEM decimation leaves ~8% thin triangles; `check` warns, it does not fix them.
 
 ## Known weak spots (0.9.0 examples)
-- **Demon not built yet.** Alice (anime) and Elf (toon) exist; the bull-headed, winged, scaled demon from the repo brief still needs horns, wings and a scale pattern tool.
+- **No character example ships since 0.11.0.** The 0.10.0 ranger/demon were removed as poor quality (faceted generator head, stiff tube limbs, generic toon proportions); `gen human` is still the weakest part of the tool. A bull-headed winged demon needs horns, wings and an anatomy pass first.
 - **Elf:** lace is geometry (scalloped tiers), not an openwork pattern; thin gold scrollwork cannot be drawn with `stroke` (toon ink swallows it), so trims are bands/stripes; the braid is a chunky `links` plait (readable at sheet scale, not a hair-strand sculpt); the skirt is a flared shell, not a fully simulated cloth drape; the toon head is a first pass (round, soft, wide-set eyes) and not yet a likeness-grade sculpt.
 - **Alice:** the shoulder skin window is fixed in 0.9.0 (the puff-sleeve volume now fully covers the deltoid); hair locks are still blobby and hands are relaxed finger bundles.
 - Shoes/boots are offset shells of the foot, so toe silhouettes are clog-like; a modelled last/sole is still missing.

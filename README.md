@@ -1,6 +1,6 @@
 ## Changelog
 
-- **0.11.0** - (in progress) Examples remade again from scratch (the 0.10.0 ranger/demon/study removed as poor quality). Engine: crease-aware split normals in the renderer, `view crease=` and the glTF/OBJ exporters (hard edges stay crisp, smooth surfaces stay smooth - boxes and caps no longer render as smeared pillows); `box round=R rseg=N` true rounded-edge boxes.
+- **0.11.0** - Examples remade from scratch (the poor 0.10.0 `ranger`/`demon`/`study` removed): `chest` (real-time iron-bound chest, 3.8k tris), `teapot` (CGi glazed porcelain with gold trim), `mushrooms` (CGi toon fly agarics). Engine: crease-aware split normals in the renderer (`view crease=`) and the glTF/OBJ exporters - hard edges stay crisp instead of rendering as smeared pillows; `box round=R rseg=N` true rounded boxes; memory-bounded SDF blob evaluation (fine cells no longer OOM).
 - **0.10.0** - Examples remade from scratch (old Alice/Elf removed): `ranger` (realistic real-time character, <= 8k tris), `demon` (stylized high-poly), `study` (cutaway room scenery). New `view mode=pbr` (GGX, shadow map, AO, floor), free camera `azNNNelNN`, and a ~14x faster vectorised rasteriser.
 - **0.9.0** - The very early, pre-alpha version. It requires to be improved drastically, with re-implemented features for a better quality of results.
 

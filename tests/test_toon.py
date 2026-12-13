@@ -125,40 +125,49 @@ def test_examples_manifest_matches_files():
     assert on_disk == listed, (on_disk, listed)                      # no orphan scripts
 
 
-def _run_example(session, capsys, tmp_path, name, new_cmd):
-    """Run an example script without its final `view` line (keeps the committed JPG untouched) and return `check` output."""
+def _run_example(session, capsys, tmp_path, name, new_cmd, subs=()):
+    """Run an example script without its final `view` line (keeps the committed JPG untouched) and return `check` output.
+    `subs` swaps expensive resolution settings for coarse ones so CI stays fast and small (the geometry recipe is unchanged)."""
     from pathlib import Path
-    src = (Path(__file__).resolve().parent.parent / "examples" / f"{name}.asc").read_text().splitlines()
+    text = (Path(__file__).resolve().parent.parent / "examples" / f"{name}.asc").read_text()
+    for old, new in subs:
+        assert old in text, old
+        text = text.replace(old, new)
     script = tmp_path / f"{name}.asc"
-    script.write_text("\n".join(ln for ln in src if not ln.startswith("view ") and not ln.startswith("check")))
+    script.write_text("\n".join(ln for ln in text.splitlines() if not ln.startswith("view ") and not ln.startswith("check")))
     assert session(new_cmd)[0] == 0
     assert cli.main(["session", "run", str(script)]) == 0, capsys.readouterr().out[-600:]
     capsys.readouterr()
 
 
-def test_ranger_example_realtime_budget(session, capsys, tmp_path):
-    _run_example(session, capsys, tmp_path, "ranger", "new mode=realtime tier=oblivion")
+def test_chest_example_realtime_budget(session, capsys, tmp_path):
+    _run_example(session, capsys, tmp_path, "chest", "new mode=realtime tier=oblivion")
     code, out = session("check open=1")
     assert "[FAIL]" not in out, out
     assert "[PASS] scene budget (realtime)" in out                    # <= 8000 tris, Oblivion class
-    assert session("info")[1].count("skin=yes") >= 5                  # body + eyes + garments are skinned to the 27-bone rig
-
-
-def test_demon_example_builds_clean(session, capsys, tmp_path):
-    _run_example(session, capsys, tmp_path, "demon", "new mode=cgi tris=500000")
-    code, out = session("check")
-    assert "[FAIL]" not in out, out
-    assert "shells=1" in session("info hair")[1]                      # mane is one continuous watertight blob
-    assert session("info")[1].count("skin=yes") == 0                  # static: no skin weights
-
-
-def test_study_example_is_game_ready_scenery(session, capsys, tmp_path):
-    _run_example(session, capsys, tmp_path, "study", "new mode=realtime tier=oblivion")
-    code, out = session("check")
-    assert "[FAIL]" not in out, out
-    # cutaway: nothing stands on the camera side (-X / -Z) of the room except the floor slab
     info = session("info detail=1")[1]
-    assert "wall_side" in info and "wall_l" in info and "wall_front" not in info
+    assert all(n in info for n in ("plank0", "plank2", "lid", "lock", "ring_l", "ring_r"))
+    assert session("info")[1].count("skin=yes") == 0                  # static prop
+
+
+def test_teapot_example_is_one_fused_pot_plus_lid(session, capsys, tmp_path):
+    _run_example(session, capsys, tmp_path, "teapot", "new mode=cgi",
+                 subs=[("cell=0.0017", "cell=0.004"), ("tris=150000", "tris=30000")])
+    code, out = session("check")
+    assert "[FAIL]" not in out, out
+    assert "shells=1" in session("info pot")[1]                       # belly, spout, handle, foot, collar = ONE watertight surface
+    assert "lid" in session("list")[1]                                # the lid is deliberately a separate object
+    assert "gold" in session("mat list")[1]
+
+
+def test_mushrooms_example_regions(session, capsys, tmp_path):
+    _run_example(session, capsys, tmp_path, "mushrooms", "new mode=cgi",
+                 subs=[("cell=0.0021", "cell=0.005"), ("tris=200000", "tris=40000")])
+    code, out = session("check")
+    assert "[FAIL]" not in out, out
+    info = session("info m")[1]
+    assert "shells=1" in info                                         # three mushrooms + moss + stones fused into one surface
+    assert all(r in info for r in ("moss", "cap", "stem", "gill"))    # region materials survive meshing and the exact gill cuts
 
 
 def test_fast_rasterizer_matches_reference_loop():

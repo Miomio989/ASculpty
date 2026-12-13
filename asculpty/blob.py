@@ -111,8 +111,11 @@ def fit_cell(nodes, cell, max_samples=320):
     return max(float(cell), float((hi - lo).max() + 2 * kmax) / (max_samples - 12))
 
 
-def build(nodes, cell=0.015, name="blob"):
-    """Evaluate nodes on a grid with ~`cell` metre spacing and extract the surface. Returns (mesh, slot_names)."""
+def build(nodes, cell=0.015, name="blob", chunk=400_000):
+    """Evaluate nodes on a grid with ~`cell` metre spacing and extract the surface. Returns (mesh, slot_names).
+
+    Memory is bounded independently of the grid size: every node is evaluated over its own bounding box in x-slabs of at most `chunk`
+    samples (sparse coordinate grids, no dense meshgrid), and region tags use a running arg-min instead of an (verts x nodes) matrix."""
     nodes = expand(nodes)
     for n in nodes:
         validate(n)
@@ -133,19 +136,31 @@ def build(nodes, cell=0.015, name="blob"):
             sl.append(slice(max(0, i0 - 1), min(len(axis), i1 + 1)))
         if any(s.stop <= s.start for s in sl):
             continue
-        X, Y, Z = np.meshgrid(xs[sl[0]], ys[sl[1]], zs[sl[2]], indexing="ij")
-        d = node_distance(n, X, Y, Z)
         k = float(n.get("k", 0))
-        cur = vals[sl[0], sl[1], sl[2]].astype(np.float64)
-        vals[sl[0], sl[1], sl[2]] = (smooth_min(cur, d, k) if n.get("op", "add") == "add" else -smooth_min(-cur, d, k)).astype(np.float32)
+        add = n.get("op", "add") == "add"
+        per = (sl[1].stop - sl[1].start) * (sl[2].stop - sl[2].start)
+        step = max(1, chunk // max(per, 1))
+        for x0 in range(sl[0].start, sl[0].stop, step):
+            sx = slice(x0, min(x0 + step, sl[0].stop))
+            X, Y, Z = np.meshgrid(xs[sx], ys[sl[1]], zs[sl[2]], indexing="ij", sparse=True)
+            d = node_distance(n, X, Y, Z)
+            cur = vals[sx, sl[1], sl[2]].astype(np.float64)
+            vals[sx, sl[1], sl[2]] = (smooth_min(cur, d, k) if add else -smooth_min(-cur, d, k)).astype(np.float32)
     field.values = vals
     mesh = field.to_mesh(name)
-    tags = [n.get("tag", "body") for n in nodes if n.get("op", "add") == "add"]
+    adds = [n for n in nodes if n.get("op", "add") == "add"]
+    tags = [n.get("tag", "body") for n in adds]
     slots = list(dict.fromkeys(tags))
     P = mesh.positions.astype(np.float64)
-    adds = [n for n in nodes if n.get("op", "add") == "add"]
-    D = np.stack([node_distance(n, P[:, 0], P[:, 1], P[:, 2]) for n in adds], axis=1)
-    vtag = np.array([slots.index(tags[i]) for i in D.argmin(axis=1)])
+    best, who = np.full(len(P), np.inf), np.zeros(len(P), np.int64)
+    for i, n in enumerate(adds):
+        for v0 in range(0, len(P), chunk):
+            q = P[v0:v0 + chunk]
+            d = node_distance(n, q[:, 0], q[:, 1], q[:, 2])
+            better = d < best[v0:v0 + chunk]                    # strict <: ties keep the earlier node, like argmin
+            best[v0:v0 + chunk] = np.where(better, d, best[v0:v0 + chunk])
+            who[v0:v0 + chunk] = np.where(better, i, who[v0:v0 + chunk])
+    vtag = np.array([slots.index(t) for t in tags])[who] if len(P) else np.zeros(0, np.int64)
     t = vtag[mesh.faces]
     face = np.where((t[:, 0] == t[:, 1]) | (t[:, 0] == t[:, 2]), t[:, 0], np.where(t[:, 1] == t[:, 2], t[:, 1], t[:, 0]))
     return mesh.replace(material_ids=face.astype(np.int32)), slots, field.last_cleanup

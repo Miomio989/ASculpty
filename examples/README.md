@@ -1,13 +1,14 @@
 # Examples
 
-Three small, from-scratch models that show the **bare capabilities** of ASculpty at a clean, accurate standard. Each is built by one
-session script and ships exactly **one JPG** with several views side by side.
+Three small, from-scratch models. They deliberately avoid anatomy (the 0.10.0 characters were weak, see LIMITATIONS) and show what the tool does
+well: hard-surface props from real bevels, one-surface organic forms from SDF blobs, exact painted borders. Each is one session script and ships
+exactly **one JPG** with several views side by side.
 
 | id | brief | mode | render |
 |----|-------|------|--------|
-| `ranger` | less stylized (realistic proportions) character | **real-time**, Oblivion class (<= 8000 tris, 27-bone rig) | `pbr` sheet + studio floor |
-| `demon` | more stylized character (WoW register) | **CGi**, high-poly (hundreds of thousands of tris) | `toon` sheet + face close-up |
-| `study` | small indoor scenery, the two camera-side walls removed (cutaway diorama) | real-time static scenery (< 8000 tris) | `pbr` hero views |
+| `chest` | iron-bound wooden chest | **real-time**, Oblivion class (3.8k of 8k tris) | `pbr` sheet + studio floor |
+| `teapot` | glazed porcelain teapot with gold trim | **CGi**, high-poly (~170k tris) | `pbr` sheet + studio floor |
+| `mushrooms` | three fly agarics on moss, pebbles | **CGi**, high-poly (~205k tris) | `toon` sheet |
 
 ## Remake policy (read this first)
 Examples are **remade from scratch on every major update iteration**: the previous iteration's scripts **and** JPEGs are deleted and replaced.
@@ -15,18 +16,19 @@ Examples are **remade from scratch on every major update iteration**: the previo
 a manifest entry and never leave an orphan script or image.
 
 ## Conventions
-- Plain colours, linear/radial gradients and per-material `rough=`/`metal=` only - no image textures. Static poses. Units metres, +Y up, characters face -Z.
-- Real-time examples obey their tier budget (`check` gates it); garments for real-time are single-layer shells (`thick=0 hide=1`, `check open=1`).
+- Plain colours, gradients and per-material `rough=`/`metal=` only - no image textures. Static poses. Units metres, +Y up, front = -Z.
+- Real-time examples obey their tier budget (`check` gates it). Hidden faces are not modelled (the chest lid's open underside sits on the lip).
+- Tests rebuild every script at a coarse blob resolution (see `tests/test_toon.py`); the committed JPGs use the resolutions written in the scripts.
 
 ## Build / render (from the repo root)
 ```
-asculpty session new mode=realtime tier=oblivion force=1 ; asculpty session run examples/ranger.asc
-asculpty session new mode=cgi tris=500000 force=1        ; asculpty session run examples/demon.asc
-asculpty session new mode=realtime tier=oblivion force=1 ; asculpty session run examples/study.asc
+asculpty session new mode=realtime tier=oblivion force=1 ; asculpty session run examples/chest.asc
+asculpty session new mode=cgi force=1                    ; asculpty session run examples/teapot.asc
+asculpty session new mode=cgi force=1                    ; asculpty session run examples/mushrooms.asc
 ```
-Each script ends with its `view sheet ... out=examples/<id>.jpg` line.
+Each script ends with its `view sheet ... out=examples/<id>.jpg` line. The CGi blobs peak at ~1 GB RAM and take 20-30 s.
 
-## Known weak spots (iteration 0.10.0)
-- **ranger:** the generator's `style=real` head is the weakest part (nose/jaw read as a faceted mask at an 8k budget; see LIMITATIONS). Jacket is a smooth shell: no pockets/zip geometry.
-- **demon:** the grin is a thin painted line, no wings yet, the tail is a plain tube with a cone tip, body proportions are toon-generic (build 0.9 is not yet "exaggerated muscle").
-- **study:** walls are single boxes (no thickness detail at the window reveal), no ceiling light/ambient bounce; shadows come from one camera-attached key light.
+## Known weak spots (iteration 0.11.0)
+- **chest:** lid boards are colour stripes, not geometry; no wood grain (no textures by policy); the lid underside/hinge are not modelled (closed chest).
+- **teapot:** the spout bore edge is slightly rough (thin wall at marching-cubes resolution); no saucer/cup set; glaze has no environment reflections beyond the pbr sky.
+- **mushrooms:** region borders that come from SDF tags (stem/cap, stone/moss) are triangle-jagged and show as a faint fringe under toon ink; the next step is exact iso-line borders for tags (like the gills already have). Gills are only visible from below.
