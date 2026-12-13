@@ -1,6 +1,6 @@
 {
-  "iteration": "0.11.0",
-  "policy": "Remade from scratch every major update iteration; the previous iteration's scripts and JPEGs are deleted. Each example ships exactly one JPG (several views side by side). Plain colours and gradients only, no image textures. This manifest must match the files on disk (enforced by tests).",
+  "iteration": "0.12.0",
+  "policy": "Remade from scratch every major update iteration unless an entry says `carried_over` (kept because it still builds and passes its tests on the new engine); replaced examples have their scripts and JPEGs deleted. Each example ships exactly one JPG (several views side by side). Plain colours and gradients only, no image textures. This manifest must match the files on disk (enforced by tests).",
   "render": "see each example's `render` field",
   "examples": [
     {
@@ -15,7 +15,8 @@
       "build": [
         "asculpty session new mode=realtime tier=oblivion force=1",
         "asculpty session run examples/chest.asc"
-      ]
+      ],
+      "carried_over": "0.11.0"
     },
     {
       "id": "teapot",
@@ -29,7 +30,8 @@
       "build": [
         "asculpty session new mode=cgi force=1",
         "asculpty session run examples/teapot.asc"
-      ]
+      ],
+      "carried_over": "0.11.0"
     },
     {
       "id": "mushrooms",
@@ -43,6 +45,21 @@
       "build": [
         "asculpty session new mode=cgi force=1",
         "asculpty session run examples/mushrooms.asc"
+      ],
+      "carried_over": "0.11.0"
+    },
+    {
+      "id": "demon",
+      "title": "Bull-headed winged demon",
+      "style": "stylized (WoW-like) character, CGi",
+      "target": "CGi high-poly (200k body + 2 x 16k wings + ring = 233k tris)",
+      "script": "demon.asc",
+      "image": "demon.jpg",
+      "render": "view sheet mode=pbr views=az205el8,az150el8,az270el6 floor=1",
+      "description": "Body, neck, bull head (muzzle, nostrils, brow, tusks, ears), two curved horns, arms with claws, digitigrade legs with cloven hooves, tail with a spade and spine spikes are ONE SDF blob (138 nodes, `refine=1`), shingled scale hide by `scales` (face, belly plates, horns, cloth stay smooth), QEM to 200k, then exact `cut` borders for horn roots and slit pupils. Each wing = one blob skeleton (arm, 4 fingers, knuckle, thumb claw) + one closed `membrane` sheet; nose ring is a separate gold torus.",
+      "build": [
+        "asculpty session new mode=cgi force=1",
+        "asculpty session run examples/demon.asc"
       ]
     }
   ]

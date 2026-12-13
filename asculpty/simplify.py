@@ -7,7 +7,6 @@ from .errors import SculptError
 from .mesh import Mesh, Skeleton
 from .validation import audit
 
-
 AGG_ORDER = (6, 2, 4, 3, 5, 8, 7)
 
 

@@ -170,6 +170,19 @@ def test_mushrooms_example_regions(session, capsys, tmp_path):
     assert all(r in info for r in ("moss", "cap", "stem", "gill"))    # region materials survive meshing and the exact gill cuts
 
 
+def test_demon_character_example(session, capsys, tmp_path):
+    _run_example(session, capsys, tmp_path, "demon", "new mode=cgi",
+                 subs=[("cell=0.0105 refine=1", "cell=0.025 refine=0"), ("cell=0.0088", "cell=0.012")])
+    code, out = session("check")
+    assert "[FAIL]" not in out, out
+    names = session("list")[1]
+    assert all(n in names for n in ("demon", "wing_l", "wing_r", "ring"))
+    assert "shells=1" in session("info demon")[1]                      # body, head, horns, claws, hooves, tail: ONE watertight surface
+    assert "shells=2" in session("info wing_r")[1]                     # bone skeleton + membrane sheet
+    for slot in ("horn", "pupil", "belly", "skin_head"):               # regions + exact cuts survived meshing, scales and QEM
+        assert session(f"select demon slot={slot}")[0] == 0, slot
+
+
 def test_fast_rasterizer_matches_reference_loop():
     import numpy as np
 

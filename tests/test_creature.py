@@ -3,6 +3,7 @@ import pytest
 
 from asculpty import blob as blobmod
 from asculpty import cli, creature, refine, tools
+from asculpty.errors import SculptError
 
 
 @pytest.fixture
@@ -46,9 +47,9 @@ def test_membrane_billow_bulges_toward_direction_and_scallop_cuts_edge():
 
 
 def test_membrane_rejects_bad_ribs():
-    with pytest.raises(Exception):
+    with pytest.raises(SculptError):
         creature.membrane_mesh([[[0, 0, 0], [1, 0, 0]]])
-    with pytest.raises(Exception):
+    with pytest.raises(SculptError):
         creature.resample([[0, 0, 0], [0, 0, 0]])
 
 

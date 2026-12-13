@@ -17,7 +17,7 @@ Treat `review_required` in every report as a mandatory checklist, not a formalit
 - **Slivers.** Realtime QEM decimation leaves ~8% thin triangles; `check` warns, it does not fix them.
 
 ## Known weak spots (0.9.0 examples)
-- **No character example ships since 0.11.0.** The 0.10.0 ranger/demon were removed as poor quality (faceted generator head, stiff tube limbs, generic toon proportions); `gen human` is still the weakest part of the tool. A bull-headed winged demon needs horns, wings and an anatomy pass first.
+- **Character example (0.12.0): `demon`.** A static, unrigged bull-headed demon; `gen human` is still the weakest generator (faceted head, stiff limbs) - the demon is built by hand from blob nodes, see `examples/README.md` for its weak spots.
 - **Elf:** lace is geometry (scalloped tiers), not an openwork pattern; thin gold scrollwork cannot be drawn with `stroke` (toon ink swallows it), so trims are bands/stripes; the braid is a chunky `links` plait (readable at sheet scale, not a hair-strand sculpt); the skirt is a flared shell, not a fully simulated cloth drape; the toon head is a first pass (round, soft, wide-set eyes) and not yet a likeness-grade sculpt.
 - **Alice:** the shoulder skin window is fixed in 0.9.0 (the puff-sleeve volume now fully covers the deltoid); hair locks are still blobby and hands are relaxed finger bundles.
 - Shoes/boots are offset shells of the foot, so toe silhouettes are clog-like; a modelled last/sole is still missing.
@@ -26,3 +26,8 @@ Treat `review_required` in every report as a mandatory checklist, not a formalit
 - **`style=real` face.** At realtime budgets (head ~600 tris, 6.7 mm marching-cubes cell) the nose and jaw read as a faceted mask and the mouth is missing; a hand-modelled head, a finer head-only mesh pass or APainty-painted face texture is required before the Ranger can be called production-ready.
 - **pbr mode** is a diagnostic look-dev shader: one key light, no GI/bounce, no transparency (glass is an opaque pale pane), no texture sampling.
 - **Demon** has no wings; **Study** has no ceiling light and no props smaller than a mug.
+
+## Known weak spots (0.12.0)
+- `scales` needs vertex density: run it on a `refine=1` mesh and decimate AFTER; a 1-2 cell wide groove cannot be resolved. `groove=` colours triangles, not exact curves.
+- `membrane` is a thin shell between rib curves, not a cloth simulation; billow is a fixed bulge, no wrinkles, no translucency.
+- `refine=` snaps vertices onto the field but cannot recover features thinner than ~1 grid cell that marching cubes dropped (tips < 3 cells are removed as islands).

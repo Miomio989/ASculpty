@@ -1,6 +1,6 @@
 """ASculpty: deterministic geometry tools for agent-driven asset creation."""
 
-__version__ = "0.11.0"
+__version__ = "0.12.0"
 
 from .mesh import Mesh
 from .profiles import Budget, Profile
