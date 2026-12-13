@@ -112,6 +112,15 @@ class Field:
         drop = np.zeros(count, bool)
         if np.any(slivers) and not np.all(slivers) and volumes[slivers].sum() < volumes.sum() * 0.001:
             drop |= slivers
+        lo, hi = np.full((count, 3), np.inf), np.full((count, 3), -np.inf)       # under-resolved feature tips (spike points, claw ends) pinch off
+        vl = labels[mesh.faces[:, 0]] if len(labels) == len(mesh.positions) else None   # into islands smaller than ~3 cells: never intended geometry
+        if vl is not None:
+            for ax in range(3):
+                np.minimum.at(lo[:, ax], labels, mesh.positions[:, ax])
+                np.maximum.at(hi[:, ax], labels, mesh.positions[:, ax])
+            islands = ((hi - lo).max(axis=1) < 3.0 * float(np.max(self.spacing))) & (volumes < volumes.max() * 0.002)
+            if np.any(islands) and not np.all(islands):
+                drop |= islands
         if np.any(cavities) and not np.all(cavities):
             drop |= cavities
         if drop.any() and not drop.all():

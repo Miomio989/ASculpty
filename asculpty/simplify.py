@@ -8,6 +8,9 @@ from .mesh import Mesh, Skeleton
 from .validation import audit
 
 
+AGG_ORDER = (6, 2, 4, 3, 5, 8, 7)
+
+
 def simplify(mesh: Mesh, target: int, budget=None, skeleton: Skeleton | None = None,
              preserve_border=False, allow_open=False) -> Mesh:
     if type(target) is not int or target < 4:
@@ -15,11 +18,17 @@ def simplify(mesh: Mesh, target: int, budget=None, skeleton: Skeleton | None = N
     if len(mesh.faces) <= target:
         return mesh
     source = mesh.clean()
-    points, faces = fast_simplification.simplify(source.positions.astype(np.float64),
-                                                source.faces.astype(np.int64), target_count=target, agg=6,
-                                                preserve_border=preserve_border)
-    result = Mesh(points, faces, name=mesh.name).clean()
-    report = audit(result, allow_open=allow_open)
+    report = result = None
+    for agg in AGG_ORDER:                      # QEM validity is data dependent (thin parts can pinch into a non-manifold fold): retry gentler/other settings
+        points, faces = fast_simplification.simplify(source.positions.astype(np.float64),
+                                                    source.faces.astype(np.int64), target_count=target, agg=agg,
+                                                    preserve_border=preserve_border)
+        result = Mesh(points, faces, name=mesh.name).clean()
+        report = audit(result, allow_open=allow_open)
+        if report["ok"] and len(result.faces) <= target * 1.02 + 8:
+            break
+        if len(source.faces) < 20000:          # cheap meshes: one attempt is representative
+            break
     if not report["ok"]:
         raise SculptError("SIMPLIFICATION_FAILED", "Edge collapse changed surface validity",
                           "Increase the triangle budget or simplify the source; unsafe output was not exported")
