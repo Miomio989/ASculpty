@@ -83,7 +83,7 @@ def cmd_blob(ctx, a):
 # ---------------------------------------------------------------- character generator
 def _eye_res(ctx, style):
     """Eyeball tessellation: fine discs for CGi anime/chibi, the legacy 12x12 everywhere else (realtime budgets are tight)."""
-    return (72, 96) if ctx.scene.mode == "cgi" and style in ("anime", "toon") else (36, 48) if ctx.scene.mode == "cgi" and style != "real" else (12, 12)
+    return (72, 96) if ctx.scene.mode == "cgi" and style in ("anime", "toon", "semi") else (36, 48) if ctx.scene.mode == "cgi" and style != "real" else (12, 12)
 
 
 def _eyes(ctx, name, eyes, style, skinned):
@@ -98,13 +98,13 @@ def _eyes(ctx, name, eyes, style, skinned):
     ctr = base.positions[F].astype(np.float64).mean(axis=1)
     Pm = base.positions.astype(np.float64) @ rotation_matrix([-90, 0, 0]).T         # pole -> -Z (looks forward)
     if style != "real":
-        Pm = Pm * [1.0, 1.0, 0.45]                                  # anime/chibi: shallow domes, not bulging spheres (no bug-eye)
+        Pm = Pm * [1.0, 1.0, (0.60 if style == "real" else 0.45)]          # shallow domes, not bulging spheres (no bug-eye)
     cF = ctr @ rotation_matrix([-90, 0, 0]).T
     cF /= np.maximum(np.linalg.norm(cF, axis=1, keepdims=True), 1e-9)
     ang = np.degrees(np.arccos(np.clip(-cF[:, 2], -1, 1)))                           # angle from the gaze axis
     step = 180.0 / rings
-    iris_a = {"real": 31.0, "anime": 80.0, "toon": 56.0, "chibi": 62.0}.get(style, 40.0)
-    pupil_a = {"real": 12.0, "anime": 26.0, "toon": 21.0, "chibi": 22.0}.get(style, 15.0)
+    iris_a = {"real": 31.0, "semi": 48.0, "anime": 80.0, "toon": 56.0, "chibi": 62.0}.get(style, 40.0)
+    pupil_a = {"real": 12.0, "semi": 19.0, "anime": 26.0, "toon": 21.0, "chibi": 22.0}.get(style, 15.0)
     iris_a, pupil_a = round(iris_a / step) * step + 1e-6, round(pupil_a / step) * step + 1e-6       # zone borders on ring borders: clean discs
     hi1, hi2 = np.array([0.34, 0.40, -1.0]), np.array([-0.30, -0.34, -1.0])
     hi1, hi2 = hi1 / np.linalg.norm(hi1), hi2 / np.linalg.norm(hi2)
@@ -143,11 +143,11 @@ def _decimate_character(mesh, slots, target, detail):
 def cmd_gen(ctx, a):
     kind = a.pos.pop(0) if a.pos else None
     if kind != "human":
-        fail("gen human [name=hero style=real|anime|toon|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose armangle=deg ears=round|pointed cell= tris= facedetail=0.3 polish=3 skin=1 eyes=1 skincolor=#hex replace=1]")
+        fail("gen human [name=hero style=real|semi|anime|toon|chibi sex=n|f|m build=0.5 height= fingers=0|1 pose=apose|tpose armangle=deg ears=round|pointed beard=0..1 cell= tris= facedetail=0.3 polish=3 skin=1 eyes=1 skincolor=#hex replace=1]")
     s = ctx.scene
     style = a.enum("style", tuple(character.STYLES), "real")
     cgi = s.mode == "cgi"
-    height = a.num("height", {"real": 1.75, "anime": 1.65, "toon": 1.62, "chibi": 1.0}[style])
+    height = a.num("height", {"real": 1.75, "semi": 1.76, "anime": 1.65, "toon": 1.62, "chibi": 1.0}[style])
     name, sex, build = a.str("name", "hero"), a.enum("sex", ("n", "f", "m"), "n"), a.num("build", 0.5)
     fingers, pose = a.bool("fingers", cgi), a.enum("pose", ("apose", "tpose"), "apose")
     cell_arg = a.has("cell")
@@ -156,7 +156,7 @@ def cmd_gen(ctx, a):
     do_skin, do_eyes, replace = a.bool("skin", True), a.bool("eyes", True), a.bool("replace", False)
     skin_col = parse_color(a.str("skincolor", "#e0ac8c"))
     ctx.uniq(name, replace)
-    ch = character.face_minus_z(character.human(height, style, sex, build, fingers, pose, a.num("armangle"), a.enum("ears", ("round", "pointed"), "round")))
+    ch = character.face_minus_z(character.human(height, style, sex, build, fingers, pose, a.num("armangle"), a.enum("ears", ("round", "pointed"), "round"), a.num("beard", 0.0)))
     if not cell_arg:                                 # default resolution adapts to the character's size instead of tripping the grid limit
         cell = blobmod.fit_cell(ch["nodes"], cell)
     mesh, slots, _ = blobmod.build(ch["nodes"], cell, name)
@@ -172,7 +172,7 @@ def cmd_gen(ctx, a):
     ctx.material("skin", color=skin_col, roughness=0.65)
     o = ctx.add(name, mesh, slots, {sl: "skin" for sl in slots}, replace=replace)
     lm = ch["landmarks"]
-    s.blobs[name] = {"nodes": ch["nodes"], "cell": cell, "face": {"ex": abs(ch["eyes"]["center"][0]), "ey": ch["eyes"]["center"][1], "er": ch["eyes"]["radius"], "chin": lm["chin"], "hs": lm["head"] / 0.23}}
+    s.blobs[name] = {"nodes": ch["nodes"], "cell": cell, "face": {"ex": abs(ch["eyes"]["center"][0]), "ey": ch["eyes"]["center"][1], "er": ch["eyes"]["radius"], "chin": lm["chin"], "hs": lm["head"] / 0.23, "style": style}}
     s.rig = {"names": ch["names"], "parents": ch["parents"], "positions": ch["positions"], "slot_bone": ch["slot_bone"]}
     s.pose = {}
     skel = s.skeleton()

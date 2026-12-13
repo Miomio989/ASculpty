@@ -13,6 +13,7 @@ STYLES = {
     "anime": dict(heads=5.9, headmul=1.00, width=0.92, wexp=1.0, limb=0.95, neck=0.88, hipmul=1.07, arm=0.98, foot=1.05, eye=0.0205),
     # toon: semi-realistic cartoon (Clash of Clans / Zynga register): realistic face construction, big head, big expressive eyes, chunky readable limbs
     "toon": dict(heads=5.9, headmul=1.00, width=0.98, wexp=1.0, limb=1.04, neck=0.90, hipmul=1.03, arm=0.97, foot=1.02, eye=0.0206),
+    "semi": dict(heads=6.6, headmul=1.00, width=1.00, wexp=1.0, limb=1.0, neck=0.95, hipmul=1.0, arm=1.0, foot=1.0, eye=0.0165),
     "chibi": dict(heads=3.0, headmul=1.00, width=1.10, wexp=0.5, limb=1.45, neck=0.55, hipmul=1.00, arm=0.85, foot=1.25, eye=0.024),
 }
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
@@ -40,7 +41,7 @@ def face_minus_z(ch):
     return ch
 
 
-def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apose", armangle=None, ears="round"):
+def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apose", armangle=None, ears="round", beard=0.0):
     """Return dict(nodes, names, parents, positions, slot_bone, eyes, landmarks, style)."""
     st = STYLES[style]
     H = float(height)
@@ -67,13 +68,18 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
     def P(*v):
         return [float(x) for x in v]
     anime, chibi, toon = style == "anime", style == "chibi", style == "toon"
+    semi = style == "semi"
 
     def HY(v):                                      # height above the chin, in head-scale units
         return chin + v * hs
     # ---------------- head: cranium, brow, cheeks, nose, lips, jaw, ears ----------------
-    eye_y = HY(0.110 if anime else 0.100 if toon else 0.118)
+    eye_y = HY(0.110 if anime else 0.100 if toon else 0.108 if semi else 0.118)
     eye_x, eye_r = 0.034 * hs * (1.22 if anime else 1.15 if style != "real" else 1.0), st["eye"] * hs
     eye_z = (0.064 if style == "anime" else 0.086) * hs
+    if style == "real":
+        eye_x, eye_r, eye_z = 0.030 * hs, 0.0118 * hs, 0.088 * hs
+    elif semi:
+        eye_x, eye_r, eye_z = 0.030 * hs, st["eye"] * hs, 0.084 * hs
     if anime:
         # anime face: tall soft cranium, narrow V-line jaw, small pointed chin, round cheeks, tiny nose and mouth, big eyes seated flush
         add("ell", "head", 0.026 * hs, c=P(0, HY(0.144), -0.012 * hs), r=P(0.080 * hs, 0.094 * hs, 0.096 * hs))              # cranium
@@ -88,27 +94,45 @@ def human(height=1.75, style="real", sex="n", build=0.5, fingers=True, pose="apo
         add("ell", "head", 0.008 * hs, c=P(0.078 * hs, eye_y - 0.004 * hs, -0.018 * hs), r=P(0.010 * hs, 0.028 * hs, 0.018 * hs), sym=True)   # ears
         add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.14, eye_r * 1.00, eye_r * 1.25), sym=True)   # tall anime sockets: the lid line is painted on the rim
     else:
-        add("ell", "head", 0.022 * hs, c=P(0, HY(0.140), -0.014 * hs), r=P(0.077 * hs, 0.093 * hs, 0.101 * hs))              # cranium (deeper at the back)
-        add("ell", "head", 0.030 * hs, c=P(0, HY(0.092), 0.026 * hs), r=P((0.075 if toon else 0.068) * hs, (0.096 if toon else 0.092) * hs, (0.084 if toon else 0.078) * hs))              # face mass
-        if toon:                                     # cartoon face: full soft cheeks and a rounder jaw so the lower face carries the big eyes
+        add("ell", "head", 0.022 * hs, c=P(0, HY(0.140), (-0.014 if style != "real" else -0.010) * hs), r=P((0.077 if style != "real" else 0.082) * hs, (0.093 if style != "real" else 0.094) * hs, (0.101 if style != "real" else 0.100) * hs))   # cranium (deeper at the back)
+        add("ell", "head", 0.030 * hs, c=P(0, HY(0.092), (0.026 if style != "real" else 0.022) * hs), r=P((0.075 if toon else 0.072 if semi else 0.068 if style != "real" else 0.072) * hs, (0.096 if toon else 0.093 if semi else 0.092 if style != "real" else 0.090) * hs, (0.084 if toon else 0.080 if semi else 0.078 if style != "real" else 0.076) * hs))   # face mass
+        if toon or semi:                             # cartoon face: full soft cheeks and a rounder jaw so the lower face carries the big eyes
             add("sphere", "head", 0.030 * hs, c=P(0.044 * hs, HY(0.058), 0.052 * hs), r=0.034 * hs, sym=True)
             add("sphere", "head", 0.026 * hs, c=P(0.028 * hs, HY(0.026), 0.058 * hs), r=0.030 * hs, sym=True)
-        add("ell", "head", 0.020 * hs, c=P(0, HY(0.168), 0.040 * hs), r=P(0.060 * hs, 0.040 * hs, 0.060 * hs))              # forehead
-        add("sphere", "head", 0.022 * hs, c=P(0, HY(0.040), 0.054 * hs), r=(0.040 if toon else 0.036) * hs)                 # chin
-        add("sphere", "head", 0.030 * hs, c=P(0.046 * hs, HY(0.062), 0.0), r=0.041 * hs, sym=True)                          # jaw angles
-        add("sphere", "head", 0.020 * hs, c=P(0.050 * hs, eye_y - 0.024 * hs, 0.060 * hs), r=0.024 * hs, sym=True)          # cheekbones
+        add("ell", "head", 0.020 * hs, c=P(0, HY(0.168), 0.040 * hs), r=P((0.060 if style != "real" else 0.062) * hs, (0.040 if style != "real" else 0.038) * hs, (0.060 if style != "real" else 0.058) * hs))   # forehead
+        add("sphere", "head", 0.022 * hs, c=P(0, HY(0.040), (0.054 if style != "real" else 0.052) * hs), r=(0.040 if toon else 0.036 if style != "real" else 0.037) * hs)   # chin
+        add("sphere", "head", 0.030 * hs, c=P((0.046 if style != "real" else 0.043) * hs, HY(0.062), (0.0 if style != "real" else 0.006) * hs), r=(0.041 if style != "real" else 0.038) * hs, sym=True)   # jaw angles
+        add("sphere", "head", 0.020 * hs, c=P((0.050 if style != "real" else 0.048) * hs, eye_y - 0.024 * hs, (0.060 if style != "real" else 0.058) * hs), r=0.024 * hs, sym=True)   # cheekbones
         brow = 0.6 if anime else 0.8 if chibi or toon else 1.0
-        add("ell", "head", 0.012 * hs, c=P(0.030 * hs, eye_y + 0.030 * hs, 0.066 * hs), r=P(0.032 * hs, 0.0085 * hs * brow, 0.022 * hs), sym=True)   # brow ridge
+        add("ell", "head", 0.012 * hs, c=P(0.030 * hs, eye_y + (0.030 if style != "real" else 0.026) * hs, (0.066 if style != "real" else 0.062) * hs), r=P(0.032 * hs, (0.0085 if style != "real" else 0.0075) * hs * brow, (0.022 if style != "real" else 0.020) * hs), sym=True)   # brow ridge
         nose = 0.7 if anime else 0.5 if chibi else 0.86 if toon else 1.0
-        add("capsule", "head", 0.014 * hs, a=P(0, eye_y - 0.004 * hs, 0.080 * hs), b=P(0, HY(0.060), 0.094 * hs + 0.004 * hs * nose), ra=0.010 * hs * nose, rb=0.015 * hs * nose)   # bridge
-        add("sphere", "head", 0.010 * hs, c=P(0, HY(0.054), 0.099 * hs + 0.005 * hs * nose), r=0.0125 * hs * nose)          # tip
-        add("sphere", "head", 0.008 * hs, c=P(0.0175 * hs, HY(0.052), 0.088 * hs), r=0.0105 * hs * nose, sym=True)         # nostril wings
-        add("ell", "head", 0.008 * hs, c=P(0, HY(0.0345), 0.093 * hs), r=P(0.026 * hs, 0.0090 * hs, 0.015 * hs))             # upper lip
-        add("ell", "head", 0.008 * hs, c=P(0, HY(0.0205), 0.091 * hs), r=P(0.023 * hs, 0.0105 * hs, 0.0155 * hs))            # lower lip
+        if style == "real":                           # narrower bridge / tip / alae: a nose, not a blob
+            add("capsule", "head", 0.014 * hs, a=P(0, eye_y - 0.004 * hs, 0.078 * hs), b=P(0, HY(0.060), 0.092 * hs + 0.004 * hs), ra=0.0070 * hs, rb=0.0100 * hs)
+            add("sphere", "head", 0.010 * hs, c=P(0, HY(0.054), 0.096 * hs + 0.005 * hs), r=0.0100 * hs)
+            add("sphere", "head", 0.008 * hs, c=P(0.0150 * hs, HY(0.052), 0.086 * hs), r=0.0080 * hs, sym=True)
+        else:
+            add("capsule", "head", 0.014 * hs, a=P(0, eye_y - 0.004 * hs, 0.080 * hs), b=P(0, HY(0.060), 0.094 * hs + 0.004 * hs * nose), ra=0.010 * hs * nose, rb=0.015 * hs * nose)   # bridge
+            add("sphere", "head", 0.010 * hs, c=P(0, HY(0.054), 0.099 * hs + 0.005 * hs * nose), r=0.0125 * hs * nose)          # tip
+            add("sphere", "head", 0.008 * hs, c=P(0.0175 * hs, HY(0.052), 0.088 * hs), r=0.0105 * hs * nose, sym=True)         # nostril wings
+        if style == "real":                           # lips: two flat mounds, the mouth line is painted by `face`
+            add("ell", "head", 0.008 * hs, c=P(0, HY(0.0345), 0.092 * hs), r=P(0.023 * hs, 0.0060 * hs, 0.010 * hs))             # upper lip
+            add("ell", "head", 0.008 * hs, c=P(0, HY(0.0205), 0.091 * hs), r=P(0.020 * hs, 0.0080 * hs, 0.011 * hs))            # lower lip
+        else:
+            add("ell", "head", 0.008 * hs, c=P(0, HY(0.0345), 0.093 * hs), r=P(0.026 * hs, 0.0090 * hs, 0.015 * hs))             # upper lip
+            add("ell", "head", 0.008 * hs, c=P(0, HY(0.0205), 0.091 * hs), r=P(0.023 * hs, 0.0105 * hs, 0.0155 * hs))            # lower lip
         ear = 0.8 if chibi else 1.0
         add("ell", "head", 0.008 * hs, c=P(0.082 * hs, eye_y - 0.008 * hs, -0.020 * hs), r=P(0.0135 * hs * ear, 0.036 * hs * ear, 0.023 * hs * ear), sym=True)   # ears
         add("sphere", "head", 0.006 * hs, c=P(0.083 * hs, eye_y - 0.040 * hs, -0.014 * hs), r=0.0095 * hs * ear, sym=True)  # lobes
-        add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * 1.32, eye_r * 1.02, eye_r * 1.25), sym=True)   # almond sockets (lids = their rims)
+        add("ell", "head", 0.008 * hs, op="sub", c=P(eye_x, eye_y, eye_z + 0.004 * hs), r=P(eye_r * (1.18 if style == "real" else 1.32), eye_r * (1.04 if style == "real" else 1.02), eye_r * (1.00 if style == "real" else 1.25)), sym=True)   # almond sockets (lids = their rims)
+        if style == "real":
+            # a soft upper-lid fold above the eye (the lid line itself is painted by `face`): the eyeball is a shallow dome,
+            # so the eye reads as an eye instead of a ball in a carved crater
+            add("ell", "head", 0.010 * hs, c=P(eye_x * 0.98, eye_y + 0.95 * eye_r, eye_z + 0.30 * eye_r), r=P(1.15 * eye_r, 0.35 * eye_r, 0.40 * eye_r), sym=True)
+    if beard > 0 and style == "real":                 # short boxed beard as its own region on the same watertight head (tag -> material slot)
+        b = float(np.clip(beard, 0.0, 1.0))
+        add("ell", "beard", 0.012 * hs, c=P(0, HY(0.026), 0.056 * hs), r=P((0.040 + 0.010 * b) * hs, (0.026 + 0.008 * b) * hs, 0.030 * hs))          # chin mass
+        add("ell", "beard", 0.012 * hs, c=P(0.038 * hs, HY(0.048), 0.036 * hs), r=P(0.020 * hs, (0.026 + 0.006 * b) * hs, (0.036 + 0.006 * b) * hs), sym=True)   # jaw sides
+        add("ell", "beard", 0.010 * hs, c=P(0.016 * hs, HY(0.0405), 0.079 * hs), r=P(0.019 * hs, 0.0075 * hs, 0.013 * hs), sym=True)              # moustache
     if ears == "pointed":                            # elf ears: a tapering tip swept up and back, blended onto the ear base
         add("capsule", "head", 0.010 * hs, a=P(0.076 * hs, eye_y - 0.012 * hs, -0.010 * hs), b=P((0.122 if toon else 0.125) * hs, eye_y + (0.052 if toon else 0.050) * hs, (-0.046 if toon else -0.050) * hs), ra=(0.023 if toon else 0.017) * hs, rb=0.004 * hs, sym=True)
     # ---------------- neck / shoulder girdle / torso ----------------

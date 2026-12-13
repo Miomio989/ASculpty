@@ -180,6 +180,24 @@ def cmd_face(ctx, a):
         if mats[key] not in ctx.scene.mats:
             ctx.material(mats[key], color=_col(col))
     # upper lid: an arc hugging the eyeball (inner corner -> top -> outer corner), thick at the top, ending in a thin outward flick
+    if fc.get("style") == "real":                      # realistic paint: thin lash line, straighter brows, a mouth line, no blush
+        R = 1.02 * er
+        lid = [(ex + R * np.cos(t), ey + 0.86 * R * np.sin(t)) for t in np.radians([208, 180, 152, 124, 96, 68, 40, 12])]
+        lr = np.array([0.05, 0.10, 0.15, 0.18, 0.17, 0.13, 0.08, 0.03]) * er * lw
+        _stroke(ctx, "face_lash", on, lid, lr, mats["lash"], lift=0.0012, replace=rep)
+        low = [(ex + 1.00 * er * np.cos(t), ey + 0.94 * er * np.sin(t)) for t in np.radians([238, 268, 300, 330])]
+        _stroke(ctx, "face_lower", on, low, [0.005 * er * lw] * 4, mats["lash"], replace=rep)
+        brow = [(ex - 0.62 * er, ey + 1.78 * er * bh), (ex + 0.30 * er, ey + 1.94 * er * bh), (ex + 1.22 * er, ey + 1.74 * er * bh)]
+        _stroke(ctx, "face_brow", on, brow, np.array([0.035, 0.075, 0.035]) * er, mats["brow"], replace=rep)
+        ny = chin + 0.054 * hs
+        _stroke(ctx, "face_nose", on, [(-0.0035 * hs, ny + 0.0012 * hs), (0.0, ny - 0.0016 * hs), (0.0035 * hs, ny + 0.0004 * hs)],
+                [0.0003 * hs, 0.0005 * hs, 0.0003 * hs], mats["nose"], sym=False, lift=0.0003, replace=rep)
+        my = chin + 0.0295 * hs
+        _stroke(ctx, "face_mouth", on, [(-0.021 * hs, my + 0.0012 * hs * sm), (-0.008 * hs, my - 0.0010 * hs * sm),
+                                        (0.008 * hs, my - 0.0010 * hs * sm), (0.021 * hs, my + 0.0012 * hs * sm)],
+                [0.00035 * hs, 0.0006 * hs, 0.0006 * hs, 0.00035 * hs], mats["mouth"], sym=False, lift=0.0003, replace=rep)
+        ctx.say(f"face: realistic lid/brow/nose/mouth strokes placed from eye landmarks (eye r={er * 1000:.1f} mm at x=±{ex:.3f}, y={ey:.3f})")
+        return
     R = 1.07 * er
     ang = np.radians([200, 170, 140, 110, 80, 50, 24, 6])
     lid = [(ex + R * np.cos(t), ey + 0.94 * R * np.sin(t) - 0.02 * er) for t in ang]
