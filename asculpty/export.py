@@ -12,6 +12,7 @@ from PIL import Image
 from .errors import SculptError
 from .materials import Material
 from .mesh import Mesh, Skeleton, unit_rows
+from .shading import DEFAULT_CREASE, corner_normals
 
 
 def atomic_bytes(path: Path, content: bytes):
@@ -98,22 +99,20 @@ class GLTF:
         self.document["materials"].append(entry)
         return len(self.document["materials"]) - 1
 
-    def add_mesh(self, mesh: Mesh, materials: list[int], skeleton_index=None):
-        source_normals = mesh.vertex_normals()
+    def add_mesh(self, mesh: Mesh, materials: list[int], skeleton_index=None, crease=DEFAULT_CREASE):
+        corner_n = corner_normals(mesh.positions, mesh.faces, crease)             # (F,3,3) crease-aware split normals
         primitives = []
         ids = mesh.material_ids if mesh.material_ids is not None else np.zeros(len(mesh.faces), np.int32)
         for material in np.unique(ids):
             faces = mesh.faces[ids == material]
             uv = (mesh.uv[ids == material] if mesh.uv is not None
                   else np.zeros((len(faces), 3, 2), np.float32))
-            keys = np.concatenate((faces.reshape(-1, 1), uv.reshape(-1, 2)), axis=1)
-            unique_keys, first, inverse = np.unique(np.round(keys.astype(np.float64), 6), axis=0,
+            cn = corner_n[ids == material].reshape(-1, 3)
+            keys = np.concatenate((faces.reshape(-1, 1), uv.reshape(-1, 2), cn), axis=1)
+            unique_keys, first, inverse = np.unique(np.round(keys.astype(np.float64), 5), axis=0,
                                                     return_index=True, return_inverse=True)
             original = faces.ravel()[first]
-            normals = np.zeros((len(first), 3), np.float64)
-            corner_indices = inverse.reshape(-1, 3)
-            for corner in range(3):
-                np.add.at(normals, corner_indices[:, corner], source_normals[faces[:, corner]])
+            normals = cn[first]
             attributes = {"POSITION": self.accessor(mesh.positions[original], "VEC3", 34962, True),
                           "NORMAL": self.accessor(unit_rows(normals).astype(np.float32), "VEC3", 34962)}
             if mesh.uv is not None:
@@ -170,13 +169,15 @@ def obj_bytes(parts: list[Mesh], materials: list[Material]) -> tuple[bytes, byte
                     f"Pr {material.roughness:.6f}", f"Pm {material.metallic:.6f}", "d 1", "illum 2"])
         if material.texture:
             mtl.append("map_Kd " + Path(material.texture).as_posix())
-    vertex_offset = uv_offset = 0
+    vertex_offset = uv_offset = normal_offset = 0
     for mesh in parts:
         obj.extend([f"o {re.sub(r'[^A-Za-z0-9_-]', '_', mesh.name)}",
                     f"s {'off' if mesh.joints is not None else 1}"])
         obj.extend("v {:.7f} {:.7f} {:.7f}".format(*tuple(p)) for p in mesh.positions)
-        normals = mesh.vertex_normals()
-        obj.extend("vn {:.7f} {:.7f} {:.7f}".format(*tuple(n)) for n in normals)
+        cn = corner_normals(mesh.positions, mesh.faces, DEFAULT_CREASE).reshape(-1, 3)
+        unique_n, n_inverse = np.unique(np.round(cn, 5), axis=0, return_inverse=True)
+        obj.extend("vn {:.7f} {:.7f} {:.7f}".format(*tuple(n)) for n in unique_n)
+        n_faces = n_inverse.reshape(-1, 3) + normal_offset + 1
         uv = mesh.uv if mesh.uv is not None else np.zeros((len(mesh.faces), 3, 2), np.float32)
         unique_uv, inverse = np.unique(np.round(uv.reshape(-1, 2), 6), axis=0, return_inverse=True)
         obj.extend("vt {:.7f} {:.7f}".format(*tuple(t)) for t in np.clip(unique_uv, 0, 1))
@@ -184,9 +185,10 @@ def obj_bytes(parts: list[Mesh], materials: list[Material]) -> tuple[bytes, byte
         uv_faces = inverse.reshape(-1, 3) + uv_offset + 1
         for material in np.unique(ids):
             obj.append("usemtl " + names[int(material)])
-            for face, tex in zip(mesh.faces[ids == material], uv_faces[ids == material], strict=False):
-                obj.append("f " + " ".join(f"{v + vertex_offset + 1}/{t}/{v + vertex_offset + 1}" for v, t in zip(face, tex, strict=False)))
+            for face, tex, nrm in zip(mesh.faces[ids == material], uv_faces[ids == material], n_faces[ids == material], strict=False):
+                obj.append("f " + " ".join(f"{v + vertex_offset + 1}/{t}/{n}" for v, t, n in zip(face, tex, nrm, strict=False)))
         vertex_offset += len(mesh.positions)
+        normal_offset += len(unique_n)
         uv_offset += len(unique_uv)
     return ("\n".join(obj) + "\n").encode(), ("\n".join(mtl) + "\n").encode()
 

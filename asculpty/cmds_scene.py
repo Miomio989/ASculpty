@@ -353,7 +353,9 @@ def place(ctx, a, mesh, default):
 
 @command("box")
 def cmd_box(ctx, a):
-    place(ctx, a, prims.box(a.vec("size", 3, [1, 1, 1]), [int(x) for x in a.vec("seg", 3, [1, 1, 1])]), "box")
+    size, seg = a.vec("size", 3, [1, 1, 1]), [int(x) for x in a.vec("seg", 3, [1, 1, 1])]
+    rad = a.num("round|bevel", 0.0)                                   # round=R: true rounded edges/corners; rseg=N segments per 45 deg of the arc
+    place(ctx, a, prims.rbox(size, rad, a.int("rseg", 2), seg) if rad > 0 else prims.box(size, seg), "box")
 
 
 @command("sphere")

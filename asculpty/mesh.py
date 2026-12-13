@@ -127,9 +127,14 @@ class Mesh:
         uv = self.uv if self.uv is not None else np.zeros((len(self.faces), 3, 2), np.float32)
         materials = (self.material_ids if self.material_ids is not None
                      else np.zeros(len(self.faces), np.int32))
+        from .shading import (  # hard edges split vertices in the exporter, so they count
+            DEFAULT_CREASE,
+            corner_normals,
+        )
+        normals = corner_normals(self.positions, self.faces, DEFAULT_CREASE).reshape(-1, 3)
         keys = np.concatenate((self.faces.reshape(-1, 1), uv.reshape(-1, 2),
-                               np.repeat(materials[:, None], 3, axis=1).reshape(-1, 1)), axis=1)
-        return len(np.unique(np.round(keys.astype(np.float64), 6), axis=0))
+                               np.repeat(materials[:, None], 3, axis=1).reshape(-1, 1), np.round(normals, 4)), axis=1)
+        return len(np.unique(np.round(keys.astype(np.float64), 5), axis=0))
 
     def with_analytic_uv(self) -> "Mesh":
         """Seam-aware cylindrical authoring coordinates; not an overlap-free atlas."""

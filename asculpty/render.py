@@ -10,7 +10,7 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from . import pbr, toon
+from . import pbr, shading, toon
 from .raster import rasterize
 
 # camera azimuth/elevation; the repo convention is -Z forward, so the "front" camera sits at -Z looking toward +Z
@@ -104,9 +104,10 @@ def _extras(items):
 
 
 def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93, 0.94, 0.95), margin=0.08, bounds=None, aspect=None, label=True,
-           show_scale=True, tag_color=None, lw=1.0, floor=False, lightaz=None, lightel=None, exposure=1.0):
+           show_scale=True, tag_color=None, lw=1.0, floor=False, lightaz=None, lightel=None, exposure=1.0, crease=shading.DEFAULT_CREASE):
     """Render one view -> PIL.Image. `bounds` (lo, hi) fixes framing so several views/poses are comparable.
-    `lightaz`/`lightel` place the key light in the world (degrees; default LIGHT_AZ/LIGHT_EL), `exposure` scales the pbr result."""
+    `lightaz`/`lightel` place the key light in the world (degrees; default LIGHT_AZ/LIGHT_EL), `exposure` scales the pbr result.
+    `crease` (degrees) is the smoothing angle: faces meeting at a sharper angle keep a hard edge, smoother joins are shaded as one surface."""
     P, F, C, S, UV = soup(items)
     az, el = VIEWS[view] if isinstance(view, str) else view
     pos, r, u, f = camera_basis(az, el)
@@ -147,20 +148,23 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
     img = np.empty((H, W, 3), np.float32)
     img[:] = np.array(bg, np.float32) * (1 - 0.12 * np.linspace(0, 1, H, dtype=np.float32))[:, None, None]
     tri = F[t]
-    verts_n = _vertex_normals(P, F).astype(np.float32)
+    cn = None if mode == "flat" else shading.corner_normals(P, F, crease)   # (F,3,3): split normals, hard edges where faces meet beyond `crease`
+    verts_n = None
     P32 = P.astype(np.float32)
     b0, b1, b2 = bar[..., 0:1], bar[..., 1:2], bar[..., 2:3]
     if mode == "flat":
         fn = np.cross(P32[F[:, 1]] - P32[F[:, 0]], P32[F[:, 2]] - P32[F[:, 0]])
         n = fn[t] / np.maximum(np.linalg.norm(fn[t], axis=-1, keepdims=True), 1e-20)
     else:
-        n = verts_n[tri[..., 0]] * b0
-        n += verts_n[tri[..., 1]] * b1
-        n += verts_n[tri[..., 2]] * b2
+        n = cn[t, 0] * b0
+        n += cn[t, 1] * b1
+        n += cn[t, 2] * b2
         n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-20)
+        del cn
         if mode == "toon":
             sfv = _extras(items)[5]
             if sfv.any():                      # anime shading: blend toward heavily smoothed normals on `soft=` materials (clean, painted-looking shadow shapes)
+                verts_n = _vertex_normals(P, F).astype(np.float32)
                 ns = _soft_normals(P, F, verts_n)
                 n2 = ns[tri[..., 0]] * b0
                 n2 += ns[tri[..., 1]] * b1

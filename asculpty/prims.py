@@ -35,6 +35,46 @@ def box(size=(1, 1, 1), seg=(1, 1, 1), name="box"):
     return _assemble(parts, name)
 
 
+def _axis_coords(h, r, m, seg):
+    """Ascending grid coordinates along one axis of a rounded box: a bevel arc, the straight run, the mirrored arc.
+    Arc stations are spaced by equal ANGLE (tangent-spaced on the cube face), so a bevel of 2m segments per 90 degrees is a true circular arc."""
+    psi = np.radians(45.0) * (1 - np.arange(m + 1) / m)
+    low = -h + r * (1 - np.tan(psi))                           # -h ... -(h-r)
+    mid = np.linspace(-(h - r), h - r, seg + 1)[1:-1] if h - r > 1e-9 else np.empty(0)
+    high = -low[::-1]
+    if h - r <= 1e-9:
+        high = high[1:]                                       # the two arcs meet at 0: do not duplicate the station
+    return np.concatenate((low, mid, high))
+
+
+def rbox(size=(1, 1, 1), radius=0.05, bevel_seg=2, seg=(1, 1, 1), name="rbox"):
+    """Box with true rounded edges and corners (Minkowski sum of an inner box and a sphere of `radius`): the bevel every hard-surface
+    prop needs so edges catch light. `bevel_seg` = segments per 45 degrees of the arc (1 -> 2 per 90 deg, 2 -> 4 per 90 deg); `seg` subdivides the flat runs."""
+    h = np.asarray(size, float) / 2
+    r = float(min(radius, h.min() * 0.999))
+    if r <= 0:
+        return box(size, seg, name)
+    ax = [_axis_coords(h[i], r, max(1, bevel_seg), max(1, int(seg[i]))) for i in range(3)]
+    inner = h - r
+    parts = []
+    for fixed in range(3):
+        u, v = [i for i in range(3) if i != fixed]
+        for sign in (-1.0, 1.0):
+            U, V = np.meshgrid(ax[u], ax[v], indexing="ij")
+            P = np.zeros(U.shape + (3,))
+            P[..., fixed], P[..., u], P[..., v] = sign * h[fixed], U, V
+            Q = np.clip(P, -inner, inner)
+            D = P - Q
+            L = np.maximum(np.linalg.norm(D, axis=-1, keepdims=True), 1e-12)
+            P = Q + r * D / L
+            nu, nv = U.shape
+            idx = np.arange(nu * nv).reshape(nu, nv)
+            a, b, c, d = idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]
+            F = np.concatenate((np.stack((a, b, c), -1).reshape(-1, 3), np.stack((a, c, d), -1).reshape(-1, 3)))
+            parts.append((P.reshape(-1, 3), F))
+    return _assemble(parts, name)
+
+
 def sphere(radii=(0.5, 0.5, 0.5), seg=6, name="sphere"):
     """Cube-sphere: even triangle sizes, no pole pinching."""
     m = box((2, 2, 2), (seg, seg, seg), name)
