@@ -188,15 +188,16 @@ def render(items, view="front", size=640, mode="clay", ss=2, persp=0.0, bg=(0.93
         soft = (_SF[t] > 0.5)
         c2t, yrt = C2[t].astype(np.float32), YR[t].astype(np.float32)
         glt, sht, gmt, gid_t = GL[t].astype(np.float32), SH[t].astype(np.float32), GM[t], GID[t]
+        gct, grt = GC[t], GR[t]
         fnw = np.cross(P32[F[:, 1]] - P32[F[:, 0]], P32[F[:, 2]] - P32[F[:, 0]])
         fnw /= np.maximum(np.linalg.norm(fnw, axis=1, keepdims=True), 1e-20)
         fnw_t = fnw[t]
         extent = float(np.linalg.norm(hi - lo))
         # release every large gather/index buffer BEFORE the shading spike: a 900px ss=3 sheet must fit a 2 GB box
-        del C2, YR, GL, SH, GID, _SF, GM, fnw, tri, t, bar, b0, b1, b2, verts_n, P32
-        col = toon.shade(base, c2t, wy, yrt, glt, sht, nv, ss=ss, wp=wp, gmode=gmt, gc=GC, gr=GR, soft=soft)
+        del C2, YR, GL, SH, GID, _SF, GM, GC, GR, fnw, tri, t, bar, b0, b1, b2, verts_n, P32
+        col = toon.shade(base, c2t, wy, yrt, glt, sht, nv, ss=ss, wp=wp, gmode=gmt, gc=gct, gr=grt, soft=soft)
         np.copyto(img, col, where=hit[..., None])
-        del c2t, yrt, glt, sht, gmt, wy, wp, nv, base
+        del c2t, yrt, glt, sht, gmt, gct, grt, wy, wp, nv, base
         if lw > 0:
             img = toon.ink(img, col, hit, zb, gid_t, fnw_t, extent, ss, Hp, lw, no_crease=soft)
         del col, gid_t, fnw_t, soft
